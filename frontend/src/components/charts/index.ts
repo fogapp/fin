@@ -29,5 +29,5 @@ export { SankeyChart } from "./SankeyChart";
 export type { SankeyNodeInput, SankeyLinkInput, SankeyNodeDatum, SankeyNodeKind, SankeyMember } from "./SankeyChart";
 export { transactionsHref, monthDateRange } from "./links";
 export type { TransactionsHrefParams } from "./links";
-export type { SeriesDef, ChartDatum, ChartRow } from "./common";
+export type { SeriesDef, ChartDatum, ChartMarker, ChartRow } from "./common";
 export { defaultTooltipLabel } from "./common";

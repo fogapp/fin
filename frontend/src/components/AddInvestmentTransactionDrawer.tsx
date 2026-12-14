@@ -16,7 +16,10 @@ const QUANTITY_TYPES: TxType[] = ["Purchase", "Sale"];
 
 interface Props {
   securityId: string;
-  securityTicker: string;
+  /** Null for an instrument with no ticker; its pages are keyed by id. */
+  securityTicker: string | null;
+  /** Shown in the title when there is no ticker. */
+  securityName?: string | null;
   onClose: () => void;
   onCreated: () => void;
 }
@@ -33,7 +36,7 @@ interface FormState {
 
 const today = new Date().toISOString().slice(0, 10);
 
-export function AddInvestmentTransactionDrawer({ securityId, securityTicker, onClose, onCreated }: Props) {
+export function AddInvestmentTransactionDrawer({ securityId, securityTicker, securityName, onClose, onCreated }: Props) {
   const qc = useQueryClient();
   const { data: accounts = [] } = useQuery(queries.accounts());
 
@@ -70,7 +73,7 @@ export function AddInvestmentTransactionDrawer({ securityId, securityTicker, onC
         idempotency_key:  idempotencyKey,
       }),
     onSuccess: () => {
-      invalidate(qc, queries.security(securityTicker).queryKey);
+      invalidate(qc, queries.security(securityTicker || securityId).queryKey);
       onCreated();
     },
     onError: (e: Error) => setError(e.message ?? "Failed to save transaction"),
@@ -87,7 +90,7 @@ export function AddInvestmentTransactionDrawer({ securityId, securityTicker, onC
   return (
     <Drawer open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DrawerContent>
-        <DrawerHeader title={`Add transaction · ${securityTicker}`} />
+        <DrawerHeader title={["Add transaction", securityTicker || securityName].filter(Boolean).join(" · ")} />
 
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-y-auto">
           <div className="flex-1 space-y-4 p-4">

@@ -7,6 +7,9 @@
  * Numbers come from GET /market/:id/holding (Valuation::HoldingHistory):
  *   change in value = value − net contributions
  *   total return    = change in value + income
+ *
+ * A holding nothing prices (history.priced false: a private fund) has no
+ * value to show, so the page keeps to the money in and out and the income.
  */
 import { useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -25,12 +28,12 @@ import { Button } from "@/components/ui/button";
 import { KeyValueTable, type KeyValueRow } from "@/components/ui/key-value-table";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/fog-ui/fog/table";
 import {
-  BarChart, ChartCard, ChartLabel, LineChart, SegmentedToggle, TimeframeSelector, type BuiltinTimeframe,
+  BarChart, ChartCard, ChartLabel, LineChart, SegmentedToggle, TimeframeSelector, useChartTheme, type BuiltinTimeframe,
 } from "@/components/charts";
 import { InvestmentTransactionTable } from "@/components/InvestmentTransactionTable";
 import { AddInvestmentTransactionDrawer } from "@/components/AddInvestmentTransactionDrawer";
 import { cn, formatCurrency, formatDate, formatPercent, moneyColor } from "@/lib/utils";
-import { sliceWindow, type WindowTotals } from "@/lib/holdingWindow";
+import { incomeMarkers, sliceWindow, type WindowTotals } from "@/lib/holdingWindow";
 
 type Point = HoldingHistory["series"][number];
 type Summary = NonNullable<HoldingHistory["summary"]>;
@@ -65,11 +68,14 @@ export function HoldingDetail() {
   const { history } = data;
   const summary = history.summary;
   const position = security?.position ?? null;
+  const { priced } = history;
+  // Unpriced, the custodian may still state a total with no price behind it.
+  const value = priced ? summary?.value : position?.market_value || null;
   const marketHref = `/market/${encodeURIComponent(id)}`;
 
   const header = (
     <PageHeader
-      title={data.display_name ?? data.name}
+      title={data.display_name ?? data.name ?? "Holding"}
       subtitle={history.from ? `Held since ${formatDate(firstActivity(history.from))}` : undefined}
       level={2}
       back={{ to: "/investments", label: "Back to investments" }}
@@ -84,6 +90,7 @@ export function HoldingDetail() {
     <AddInvestmentTransactionDrawer
       securityId={data.id}
       securityTicker={data.ticker}
+      securityName={data.name}
       onClose={() => setAddingTx(false)}
       onCreated={() => {
         setAddingTx(false);
@@ -98,7 +105,7 @@ export function HoldingDetail() {
         {header}
         <div className="p-6">
           <EmptyState
-            title={`No history for ${data.ticker || data.name}`}
+            title={`No history for ${data.ticker || data.name || "this holding"}`}
             description="Nothing in your accounts has held this. Add a transaction, or see its price on the market page."
             action={(
               <Button variant="outline" size="sm" onClick={() => navigate(marketHref)}>
@@ -113,11 +120,11 @@ export function HoldingDetail() {
   }
 
   const stats: StatItem[] = [
-    { label: "Value", value: formatCurrency(summary.value, true) },
+    { label: "Value", value: formatCurrency(value, true) },
     { label: "Net Contributions", value: formatCurrency(summary.net_contributions, true) },
-    { label: "Change in Value", value: formatCurrency(summary.change_in_value, true), highlight: tone(summary.change_in_value) },
+    ...(priced ? [{ label: "Change in Value", value: formatCurrency(summary.change_in_value, true), highlight: tone(summary.change_in_value) }] : []),
     { label: "Dividends", value: formatCurrency(summary.income, true) },
-    { label: "Total Return", value: formatCurrency(summary.total_return, true), highlight: tone(summary.total_return) },
+    ...(priced ? [{ label: "Total Return", value: formatCurrency(summary.total_return, true), highlight: tone(summary.total_return) }] : []),
     ...(summary.twr_pct != null ? [{ label: "TWR", value: formatPercent(summary.twr_pct), dividerBefore: true }] : []),
     ...(summary.xirr_pct != null ? [{ label: "XIRR (annual)", value: formatPercent(summary.xirr_pct) }] : []),
     ...(position ? [{ label: "Shares", value: position.quantity.toLocaleString(), dividerBefore: true }] : []),
@@ -131,7 +138,7 @@ export function HoldingDetail() {
       <div className="space-y-6 p-4 md:p-6">
         <div className="grid gap-6 lg:grid-cols-[1fr_300px]">
           <div className="min-w-0 space-y-6">
-            <HistoryChart series={history.series} />
+            <HistoryChart series={history.series} incomeEvents={history.income_events} priced={priced} />
 
             {history.income_by_year.length > 0 && (
               <ChartCard title="Dividends by Year">
@@ -146,13 +153,13 @@ export function HoldingDetail() {
               </ChartCard>
             )}
 
-            {history.by_account.length > 1 && <AccountsTable rows={history.by_account} />}
+            {history.by_account.length > 1 && <AccountsTable rows={history.by_account} priced={priced} />}
           </div>
 
           <div className="space-y-6">
             <div>
-              <ChartLabel>Where the Value Came From</ChartLabel>
-              <KeyValueTable mutedLabels rows={breakdownRows(summary)} />
+              <ChartLabel>{priced ? "Where the Value Came From" : "Money In and Out"}</ChartLabel>
+              <KeyValueTable mutedLabels rows={breakdownRows(summary, priced)} />
             </div>
             <div>
               <ChartLabel>Returns</ChartLabel>
@@ -162,8 +169,8 @@ export function HoldingDetail() {
                   { key: "twr", label: "Time-weighted", value: formatPercent(summary.twr_pct) },
                   { key: "twr_ann", label: "Time-weighted, annualized", value: formatPercent(summary.twr_annualized_pct) },
                   { key: "xirr", label: "Money-weighted (XIRR)", value: formatPercent(summary.xirr_pct) },
-                  ...(position ? [
-                    { key: "basis", label: "Cost basis", value: formatCurrency(position.cost_basis) },
+                  ...(position ? [{ key: "basis", label: "Cost basis", value: formatCurrency(position.cost_basis) }] : []),
+                  ...(position && value != null ? [
                     {
                       key: "unrealized", label: "Unrealized G/L", value: formatCurrency(position.unrealized_gl),
                       valueClassName: moneyColor(position.unrealized_gl),
@@ -172,8 +179,11 @@ export function HoldingDetail() {
                 ]}
               />
               <p className="mt-2 text-caption text-muted-foreground">
-                Time-weighted return ignores when money went in, so you can compare it with a benchmark.
-                Money-weighted return counts it: what your dollars actually earned.
+                {priced
+                  ? "Time-weighted return ignores when money went in, so you can compare it with a benchmark. " +
+                    "Money-weighted return counts it: what your dollars actually earned."
+                  : "Nothing has reported a price for this holding, so its value over time and its returns aren't known. " +
+                    "They appear once your custodian or a market data provider prices it."}
               </p>
             </div>
             {history.by_account.length === 1 && (
@@ -181,7 +191,7 @@ export function HoldingDetail() {
                 <ChartLabel>Account</ChartLabel>
                 <KeyValueTable
                   mutedLabels
-                  rows={[{ key: "acct", label: history.by_account[0].account_name, value: formatCurrency(history.by_account[0].value) }]}
+                  rows={[{ key: "acct", label: history.by_account[0].account_name, value: formatCurrency(value) }]}
                 />
               </div>
             )}
@@ -208,35 +218,52 @@ export function HoldingDetail() {
   );
 }
 
+const VALUE_SERIES = [{ key: "value", label: "Value" }, { key: "net_contributions", label: "Net contributions" }];
+const RETURN_SERIES = [{ key: "total_return", label: "Total return" }, { key: "change_in_value", label: "Change in value" }];
+
 /** The value line against the money put in, or the return earned, over a
- *  window sliced client-side from the full history. */
-function HistoryChart({ series }: { series: Point[] }) {
+ *  window sliced client-side from the full history, with a dot on each day
+ *  it paid income. Unpriced, only the money put in can be drawn. */
+function HistoryChart({ series, incomeEvents, priced }: {
+  series: Point[];
+  incomeEvents: HoldingHistory["income_events"];
+  priced: boolean;
+}) {
   const [preset, setPreset] = useState<string>("all");
   const [view, setView] = useState<View>("value");
 
   const { rows, totals } = useMemo(() => sliceWindow(series, preset), [series, preset]);
+  const markers = useMemo(() => incomeMarkers(rows, incomeEvents), [rows, incomeEvents]);
+  // Net contributions and dividends keep the colors they have beside the
+  // value line when there is no value line.
+  const theme = useChartTheme();
+  const lines = !priced
+    ? [{ key: "net_contributions", label: "Net contributions", color: theme.series[1] }]
+    : view === "value" ? VALUE_SERIES : RETURN_SERIES;
   const longSeries = rows.length > 1 && daysBetween(rows[0].date, rows[rows.length - 1].date) > 400;
 
   return (
     <ChartCard
-      title={view === "value" ? "Value vs. Net Contributions" : "Return"}
+      title={!priced ? "Net Contributions" : view === "value" ? "Value vs. Net Contributions" : "Return"}
       subtitle={view === "return" && preset !== "all" ? "Earned over the selected period" : undefined}
       control={(
         <div className="flex flex-wrap items-center gap-2">
-          <SegmentedToggle label="Holding chart" options={VIEWS} value={view} onChange={setView} />
+          {priced && <SegmentedToggle label="Holding chart" options={VIEWS} value={view} onChange={setView} />}
           <TimeframeSelector value={preset} onChange={setPreset} presets={TIMEFRAMES} />
         </div>
       )}
-      stats={totals && <WindowStats totals={totals} />}
+      stats={totals && <WindowStats totals={totals} priced={priced} />}
     >
       {rows.length < 2 ? (
         <EmptyState title="Not enough history in this period." />
       ) : (
         <LineChart
           data={rows}
-          series={view === "value"
-            ? [{ key: "value", label: "Value" }, { key: "net_contributions", label: "Net contributions" }]
-            : [{ key: "total_return", label: "Total return" }, { key: "change_in_value", label: "Change in value" }]}
+          series={lines}
+          markers={markers}
+          markersLabel="Dividends paid"
+          markersColor={theme.series[2]}
+          showTotal={false}
           xKey="date"
           height={280}
           xTickFormat={(v) => (longSeries ? v.slice(0, 7) : v.slice(5))}
@@ -249,12 +276,12 @@ function HistoryChart({ series }: { series: Point[] }) {
   );
 }
 
-function WindowStats({ totals }: { totals: WindowTotals }) {
+function WindowStats({ totals, priced }: { totals: WindowTotals; priced: boolean }) {
   const items = [
     { label: "Contributed", value: totals.contributed, colored: false },
-    { label: "Change in value", value: totals.change, colored: true },
+    ...(priced ? [{ label: "Change in value", value: totals.change, colored: true }] : []),
     { label: "Dividends", value: totals.income, colored: false },
-    { label: "Total return", value: totals.change + totals.income, colored: true },
+    ...(priced ? [{ label: "Total return", value: totals.change + totals.income, colored: true }] : []),
   ];
   return (
     <div className="grid grid-cols-2 gap-x-6 gap-y-2 px-4 py-3 sm:grid-cols-4">
@@ -270,7 +297,7 @@ function WindowStats({ totals }: { totals: WindowTotals }) {
   );
 }
 
-function AccountsTable({ rows }: { rows: HoldingHistory["by_account"] }) {
+function AccountsTable({ rows, priced }: { rows: HoldingHistory["by_account"]; priced: boolean }) {
   return (
     <div>
       <ChartLabel>By Account</ChartLabel>
@@ -290,10 +317,10 @@ function AccountsTable({ rows }: { rows: HoldingHistory["by_account"] }) {
               {rows.map((row) => (
                 <TableRow key={row.account_id} hover={false}>
                   <TableCell className="font-medium">{row.account_name}</TableCell>
-                  <TableCell className="text-right tabular-nums">{formatCurrency(row.value)}</TableCell>
+                  <TableCell className="text-right tabular-nums">{formatCurrency(priced ? row.value : null)}</TableCell>
                   <TableCell className="text-right tabular-nums">{formatCurrency(row.net_contributions)}</TableCell>
-                  <TableCell className={cn("text-right tabular-nums", moneyColor(row.change_in_value))}>
-                    {formatCurrency(row.change_in_value)}
+                  <TableCell className={cn("text-right tabular-nums", priced && moneyColor(row.change_in_value))}>
+                    {formatCurrency(priced ? row.change_in_value : null)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatCurrency(row.income)}</TableCell>
                 </TableRow>
@@ -308,7 +335,7 @@ function AccountsTable({ rows }: { rows: HoldingHistory["by_account"] }) {
 
 /** From what was there at the start, through each kind of money in and out,
  *  to today's value and the return on top of the money. */
-function breakdownRows(s: Summary): KeyValueRow[] {
+function breakdownRows(s: Summary, priced: boolean): KeyValueRow[] {
   const optional = (key: string, label: string, value: number, sign = 1): KeyValueRow[] =>
     value === 0 ? [] : [{ key, label, value: formatCurrency(sign * value) }];
   const strong = "font-semibold text-foreground";
@@ -321,16 +348,18 @@ function breakdownRows(s: Summary): KeyValueRow[] {
     ...optional("tout", "Transferred out", s.transfers_out, -1),
     ...optional("other", "Conversions & corrections", s.other_flows),
     { key: "net", label: <span className={strong}>Net contributions</span>, value: formatCurrency(s.net_contributions), valueClassName: strong },
-    {
-      key: "change", label: "Change in value", value: formatCurrency(s.change_in_value),
-      valueClassName: moneyColor(s.change_in_value),
-    },
-    { key: "value", label: <span className={strong}>Value today</span>, value: formatCurrency(s.value), valueClassName: strong },
+    ...(priced ? [
+      {
+        key: "change", label: "Change in value", value: formatCurrency(s.change_in_value),
+        valueClassName: moneyColor(s.change_in_value),
+      },
+      { key: "value", label: <span className={strong}>Value today</span>, value: formatCurrency(s.value), valueClassName: strong },
+    ] : []),
     { key: "income", label: "Dividends received", value: formatCurrency(s.income) },
-    {
+    ...(priced ? [{
       key: "total", label: <span className={strong}>Total return</span>, value: formatCurrency(s.total_return),
       valueClassName: cn("font-semibold", moneyColor(s.total_return)),
-    },
+    }] : []),
   ];
 }
 

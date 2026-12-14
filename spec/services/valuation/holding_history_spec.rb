@@ -75,6 +75,13 @@ RSpec.describe Valuation::HoldingHistory do
       ])
     end
 
+    it "lists each day income was paid" do
+      dividend!(5, Date.new(2026, 6, 25))
+
+      expect(history[:priced]).to be(true)
+      expect(history[:income_events]).to eq([ { date: "2026-06-15", amount: 20.0 }, { date: "2026-06-25", amount: 5.0 } ])
+    end
+
     it "computes a time-weighted return net of the money moved" do
       # Flow-at-start: the 10th 1,650 / (1,000 + 550), the dividend's 15th
       # 1,650 / (1,650 − 20), the sale's 20th 1,200 / (1,650 − 600).
@@ -134,6 +141,41 @@ RSpec.describe Valuation::HoldingHistory do
       expect(summary[:other_flows]).to eq(-1_000.0)
       expect(summary[:value]).to eq(0.0)
       expect(summary[:change_in_value]).to eq(0.0)
+    end
+  end
+
+  context "with a private fund nothing prices" do
+    let(:security) { create(:security, ticker: nil, name: "Private Fund LP", instrument_class: "other") }
+
+    before { trade!(purchase_type, 10, 1_000, Date.new(2026, 1, 5)) }
+
+    def snapshot!(price:, market_value:)
+      create(:position_snapshot, account: account, security: security, as_of_date: to, quantity: 10,
+                                 price: price, market_value: market_value)
+    end
+
+    it "says so, instead of reporting the money put in as lost" do
+      snapshot!(price: 0, market_value: 0)
+      dividend!(40, Date.new(2026, 3, 31))
+
+      expect(history[:priced]).to be(false)
+      expect(history[:summary]).to include(net_contributions: 1_000.0, income: 40.0, twr_pct: nil,
+                                           twr_annualized_pct: nil, xirr_pct: nil)
+      expect(history[:series].last).to include(net_contributions: 1_000.0, income: 40.0)
+    end
+
+    it "is priced once the custodian reports a price" do
+      snapshot!(price: 110, market_value: 1_100)
+
+      expect(history[:priced]).to be(true)
+      expect(history[:summary]).to include(value: 1_100.0, change_in_value: 100.0)
+    end
+
+    it "counts the gain once it's sold, priced or not" do
+      trade!(sale_type, -10, 1_300, Date.new(2026, 5, 1))
+
+      expect(history[:priced]).to be(true)
+      expect(history[:summary]).to include(value: 0.0, net_contributions: -300.0, change_in_value: 300.0)
     end
   end
 

@@ -8,6 +8,7 @@
  * (never dangerouslySetInnerHTML), which covers untrusted labels.
  */
 import { formatCurrency } from "@/lib/utils";
+import { MARKER_KEY, type ChartMarker } from "./common";
 
 // ── Presentational shell (also used by the Sankey link/node tooltips) ─────────
 
@@ -72,17 +73,21 @@ export interface ChartTooltipProps {
   totalLabel?: string;
   /** Override the computed total (e.g. NetWorth's "Net" line). */
   totalValue?: number;
+  /** Events on the chart; those at the hovered x are listed under the series. */
+  markers?: readonly ChartMarker[];
+  markerColor?: string;
 }
 
 export function ChartTooltip({
   active, payload, label,
   labelFormat, valueFormat, hideZero = false, withShare = false,
-  showTotal, totalLabel = "Total", totalValue,
+  showTotal, totalLabel = "Total", totalValue, markers, markerColor,
 }: ChartTooltipProps) {
   if (!active || !payload?.length) return null;
 
   const fmt = valueFormat ?? ((v: number) => formatCurrency(v));
   const entries = payload
+    .filter((e) => e.dataKey !== MARKER_KEY)
     .filter((e) => typeof e.value === "number" && Number.isFinite(e.value))
     .filter((e) => !hideZero || (e.value as number) !== 0);
   if (entries.length === 0) return null;
@@ -90,6 +95,7 @@ export function ChartTooltip({
   const multi = entries.length > 1;
   const total = totalValue ?? entries.reduce((s, e) => s + (e.value as number), 0);
   const withTotal = showTotal ?? multi;
+  const here = markers?.filter((m) => m.x === String(label)) ?? [];
   const header = label != null ? (labelFormat ? labelFormat(String(label)) : String(label)) : undefined;
 
   return (
@@ -114,6 +120,13 @@ export function ChartTooltip({
       {withTotal && (
         <div className="mt-1 border-t pt-1">
           <TooltipRow name={totalLabel} value={fmt(total)} strong />
+        </div>
+      )}
+      {here.length > 0 && (
+        <div className="mt-1 border-t pt-1">
+          {here.map((m, i) => (
+            <TooltipRow key={`${m.label}-${i}`} color={markerColor} name={m.label} value={fmt(m.value)} />
+          ))}
         </div>
       )}
     </TooltipShell>

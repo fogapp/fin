@@ -8116,7 +8116,7 @@ export interface paths {
             query?: never;
             header?: never;
             path: {
-                /** @description Ticker symbol */
+                /** @description Ticker symbol, or the security's id when it has none */
                 id: string;
             };
             cookie?: never;
@@ -8127,7 +8127,7 @@ export interface paths {
                 query?: never;
                 header?: never;
                 path: {
-                    /** @description Ticker symbol */
+                    /** @description Ticker symbol, or the security's id when it has none */
                     id: string;
                 };
                 cookie?: never;
@@ -15961,12 +15961,12 @@ export interface components {
         /** @description A security with the household's holding of it over its whole life. */
         SecurityHolding: {
             id: string;
-            ticker: string;
-            name: string;
+            ticker: string | null;
+            name: string | null;
             cusip: string | null;
             security_type: string | null;
             instrument_class: components["schemas"]["InstrumentClass"];
-            display_name: string;
+            display_name: string | null;
             slug: string | null;
             history: components["schemas"]["HoldingHistory"];
         };
@@ -15976,6 +15976,8 @@ export interface components {
             /** @description The baseline day; null when the household never held it */
             from: string | null;
             to: string;
+            /** @description False when the holding is still held but nothing has ever priced it (a private fund): value, change_in_value and total_return are then placeholders, not a loss */
+            priced: boolean;
             summary: {
                 value: number;
                 /** @description Value already held on the baseline day: shares the ledger never saw arrive */
@@ -16007,6 +16009,11 @@ export interface components {
             }[];
             income_by_year: {
                 year: number;
+                amount: number;
+            }[];
+            /** @description Income per day it was paid, oldest first */
+            income_events: {
+                date: string;
                 amount: number;
             }[];
             by_account: {

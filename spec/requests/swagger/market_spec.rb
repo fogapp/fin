@@ -162,7 +162,7 @@ RSpec.describe "Market", type: :request do
   end
 
   path "/api/v1/market/{id}/holding" do
-    parameter name: :id, in: :path, schema: { type: :string }, required: true, description: "Ticker symbol"
+    parameter name: :id, in: :path, schema: { type: :string }, required: true, description: "Ticker symbol, or the security's id when it has none"
 
     get "The household's holding over time: value, net contributions, change in value and income" do
       tags "Securities"
@@ -176,6 +176,21 @@ RSpec.describe "Market", type: :request do
           expect(history["summary"]["income"]).to eq(12.5)
           expect(history["series"]).not_to be_empty
           expect(history["by_account"].map { |a| a["account_name"] }).to eq([ "Brokerage" ])
+        end
+      end
+
+      response "200", "holding history of an instrument with no ticker", document: false do
+        schema "$ref" => "#/components/schemas/SecurityHolding"
+        let(:id) do
+          fund = create(:security, ticker: nil, name: "Private Fund LP", instrument_class: "other")
+          create(:investment_transaction, account: wealth.brokerage, security: fund, quantity: 10, amount_usd: 1_000,
+                                          transaction_type: TransactionType.find_by!(category: TransactionType::Category::PURCHASE),
+                                          trade_date: Date.current - 30)
+          fund.id
+        end
+        run_test! do |response|
+          expect(response.parsed_body).to include("ticker" => nil, "name" => "Private Fund LP")
+          expect(response.parsed_body["history"]["summary"]["purchases"]).to eq(1_000)
         end
       end
 

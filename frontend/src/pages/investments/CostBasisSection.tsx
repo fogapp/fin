@@ -9,7 +9,7 @@ import { StatRibbon } from "@/components/StatRibbon";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Segmented } from "@/components/ui/segmented";
-import { holdingDisplayName, holdingSubtitle } from "@/components/holdings/types";
+import { holdingDisplayName, holdingHref, holdingSubtitle } from "@/components/holdings/types";
 import { formatCurrency, cn, moneyColor } from "@/lib/utils";
 import { SectionLoading } from "./SectionLayout";
 import type { CostBasisLot, CostBasisPosition } from "@/api/types";
@@ -89,10 +89,11 @@ export function CostBasisSection() {
             <p className="max-w-40 truncate text-xs text-muted-foreground">{holdingSubtitle(p)}</p>
           </>
         );
-        return p.ticker ? (
+        const href = holdingHref(p);
+        return href ? (
           <button
             type="button"
-            onClick={() => navigate(`/holdings/${encodeURIComponent(p.ticker!)}`)}
+            onClick={() => navigate(href)}
             className="block w-fit rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
           >
             {name}

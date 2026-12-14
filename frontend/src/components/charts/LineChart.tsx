@@ -11,9 +11,9 @@ import {
 import { useChartTheme } from "./theme";
 import { ChartTooltip } from "./ChartTooltip";
 import {
-  categoryAxisProps, curveFor, defaultTooltipLabel, defaultXTickFormat, defaultYFormat, fitScale, legendProps,
+  categoryAxisProps, MARKER_KEY, spreadMarkers, curveFor, defaultTooltipLabel, defaultXTickFormat, defaultYFormat, fitScale, legendProps,
   scaleTickFormat, valueAxisProps, yearBoundaries,
-  type ChartDatum, type ChartRow, type CurveMode, type SeriesDef, type ValueDomain,
+  type ChartDatum, type ChartMarker, type ChartRow, type CurveMode, type SeriesDef, type ValueDomain,
 } from "./common";
 
 interface LineChartProps {
@@ -47,6 +47,16 @@ interface LineChartProps {
   referenceYLabel?: string;
   /** Show markers on every point (default: none; hover shows the active dot). */
   dots?: boolean;
+  /** Events to overlay: a dot on the first series at each marker's x, listed
+   *  in the tooltip there and just beside it. */
+  markers?: readonly ChartMarker[];
+  /** Legend name for the markers. */
+  markersLabel?: string;
+  /** Marker color; default: the palette slot after the last series. */
+  markersColor?: string;
+  /** Tooltip Total row; default: shown with 2+ series. Turn it off where
+   *  adding the series together means nothing. */
+  showTotal?: boolean;
   onSelect?: (datum: ChartDatum) => void;
   linkFor?: (datum: ChartDatum) => string | null;
 }
@@ -54,14 +64,24 @@ interface LineChartProps {
 export function LineChart({
   data: rawData, series, xKey = "month", height = 200, area = false, curve = "auto",
   yDomain = "zero", yFormat, valueFormat, xTickFormat, labelFormat,
-  referenceY, referenceYLabel, dots = false, onSelect, linkFor,
+  referenceY, referenceYLabel, dots = false, markers, markersLabel = "Events", markersColor, showTotal,
+  onSelect, linkFor,
 }: LineChartProps) {
-  const data = rawData as ChartRow[];
+  const hasMarkers = Boolean(markers?.length);
+  const markedKey = series[0]?.key;
+  const data = useMemo(() => {
+    const rows = rawData as ChartRow[];
+    if (!markers?.length || !markedKey) return rows;
+    const marked = new Set(markers.map((m) => m.x));
+    return rows.map((row) => (marked.has(String(row[xKey])) ? { ...row, [MARKER_KEY]: row[markedKey] } : row));
+  }, [rawData, markers, markedKey, xKey]);
   const curveType = curve === "auto" ? curveFor(data.length) : curve;
   const theme = useChartTheme();
   const navigate = useNavigate();
   const containerRef = useRef<HTMLDivElement>(null);
   const gradientId = useId();
+
+  const hoverMarkers = useMemo(() => spreadMarkers(markers ?? [], data, xKey), [markers, data, xKey]);
 
   const boundaries = useMemo(() => yearBoundaries(data, xKey), [data, xKey]);
   const hasNegative = useMemo(
@@ -76,6 +96,7 @@ export function LineChart({
     return fitScale(values);
   }, [yDomain, data, series, referenceY]);
 
+  const markerColor = markersColor ?? theme.series[series.length] ?? theme.neutral;
   const interactive = Boolean(onSelect || linkFor);
   const singleArea = area && series.length === 1;
   const Chart = singleArea ? ComposedChart : RLineChart;
@@ -128,9 +149,20 @@ export function LineChart({
           <Tooltip
             cursor={{ stroke: theme.muted, strokeWidth: 1, strokeDasharray: "3 3" }}
             isAnimationActive={false}
-            content={<ChartTooltip labelFormat={labelFormat ?? defaultTooltipLabel} valueFormat={valueFormat} />}
+            content={(
+              <ChartTooltip
+                labelFormat={labelFormat ?? defaultTooltipLabel}
+                valueFormat={valueFormat}
+                showTotal={showTotal}
+                markers={hoverMarkers}
+                markerColor={markerColor}
+              />
+            )}
           />
-          {series.length > 1 && <Legend {...legendProps(theme)} />}
+          {(series.length > 1 || hasMarkers) && (
+            // Each entry brings its own icon once there are dots to tell from lines.
+            <Legend {...legendProps(theme)} {...(hasMarkers ? { iconType: undefined } : {})} />
+          )}
           {boundaries.map((x) => (
             <ReferenceLine key={x} x={x} stroke={theme.axis} strokeWidth={1} />
           ))}
@@ -169,6 +201,7 @@ export function LineChart({
                 name={s.label ?? s.key}
                 stroke={color}
                 strokeWidth={2}
+                legendType="plainline"
                 dot={dots ? { r: 2, fill: color, strokeWidth: 0 } : false}
                 activeDot={{ r: 4 }}
                 connectNulls
@@ -176,6 +209,19 @@ export function LineChart({
               />
             );
           })}
+          {hasMarkers && (
+            // Dots only: the line itself has no width and no gaps are bridged.
+            <Line
+              dataKey={MARKER_KEY}
+              name={markersLabel}
+              stroke={markerColor}
+              strokeWidth={0}
+              legendType="circle"
+              dot={{ r: 3.5, fill: markerColor, stroke: theme.surface, strokeWidth: 1.5 }}
+              activeDot={{ r: 5, fill: markerColor, stroke: theme.surface, strokeWidth: 1.5 }}
+              isAnimationActive={false}
+            />
+          )}
         </Chart>
       </ResponsiveContainer>
     </div>

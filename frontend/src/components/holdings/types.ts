@@ -42,6 +42,14 @@ export function holdingSubtitle(h: LabelledSecurity): string | null {
   return h.name && h.name !== primary ? h.name : null;
 }
 
+/** The holding's own page. Keyed by ticker when there is one, else by the
+ *  security's id — private funds, bonds and other unlisted instruments have
+ *  no ticker. Null only for a row with neither. */
+export function holdingHref(h: { ticker: string | null; security_id: string }): string | null {
+  const key = h.ticker || h.security_id;
+  return key ? `/holdings/${encodeURIComponent(key)}` : null;
+}
+
 export type HoldingColumn =
   | "ticker"
   | "quantity"

@@ -31,9 +31,11 @@ module Api
 
       # The household's holding over its life: value, net contributions,
       # change in value and income, day by day. Prices move the value line,
-      # so the key carries the market version as well as the household's.
+      # so the key carries the market version as well as the household's. v2:
+      # the payload gained fields the page reads, so a body cached before a
+      # deploy must not be served (or 304'd) to it.
       def holding
-        render_cached("market_holding:#{market_version}:#{params[:id].to_s.upcase}") do
+        render_cached("market_holding:v2:#{market_version}:#{params[:id].to_s.upcase}") do
           renderer.holding
         end
       end

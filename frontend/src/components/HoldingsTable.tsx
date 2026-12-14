@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { RefreshCw, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency, cn, moneyColor } from "@/lib/utils";
-import { ALL_HOLDING_COLUMNS, COLUMN_LABELS, holdingDisplayName, holdingFields, holdingSubtitle } from "./holdings/types";
+import { ALL_HOLDING_COLUMNS, COLUMN_LABELS, holdingDisplayName, holdingFields, holdingHref, holdingSubtitle } from "./holdings/types";
 import type { GroupBy, HoldingColumn, HoldingRow, SortDir, SortField } from "./holdings/types";
 import { HoldingDrawer } from "./holdings/HoldingDrawer";
 import { useHashParam } from "@/hooks/useHashParam";
@@ -165,7 +165,7 @@ export function HoldingsTable({ holdings, isLoading, columns: columnsProp, onRef
   );
 
   const tableColumns = useMemo(
-    () => visibleCols.map((col) => holdingColumn(col, (ticker) => navigate(`/holdings/${encodeURIComponent(ticker)}`))),
+    () => visibleCols.map((col) => holdingColumn(col, navigate)),
     [visibleCols, navigate],
   );
 
@@ -276,26 +276,27 @@ export function HoldingsTable({ holdings, isLoading, columns: columnsProp, onRef
 
 /** One column of the table. Sorting is this table's own (sortHoldings, before
  *  the row cap), so the headers are only marked sortable. */
-function holdingColumn(col: HoldingColumn, onNavigate: (ticker: string) => void): Column<HoldingRow> {
+function holdingColumn(col: HoldingColumn, onNavigate: (href: string) => void): Column<HoldingRow> {
   const base = { key: col, header: COLUMN_LABELS[col], sortable: true, firstDirection: "desc" as const, numeric: NUMERIC.has(col) };
   switch (col) {
     case "ticker":
       return {
         ...base,
-        // Label wins over ticker over description; the ticker link survives as
-        // the primary text only when it's what we're printing.
+        // Label wins over ticker over description; whichever it is links to
+        // the holding's page.
         cell: (h) => {
           const primary = holdingDisplayName(h);
           const subtitle = holdingSubtitle(h);
+          const href = holdingHref(h);
           return (
             <>
-              {h.ticker && primary === h.ticker ? (
+              {primary && href ? (
                 <button
-                  onClick={() => onNavigate(h.ticker!)}
-                  className="group flex items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  onClick={() => onNavigate(href)}
+                  className="group flex max-w-40 items-center gap-1 rounded text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <span className="font-medium group-hover:underline">{h.ticker}</span>
-                  <ChevronRight size={12} className="opacity-0 group-hover:opacity-50" />
+                  <span className="truncate font-medium group-hover:underline">{primary}</span>
+                  <ChevronRight size={12} className="shrink-0 opacity-0 group-hover:opacity-50" />
                 </button>
               ) : (
                 <span className="block max-w-40 truncate font-medium">{primary ?? "—"}</span>

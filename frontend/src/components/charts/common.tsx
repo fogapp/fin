@@ -12,6 +12,34 @@ export interface SeriesDef {
   color?: string;
 }
 
+/** Something that happened at one x position, drawn as a dot on the chart's
+ *  first series and spelled out in the tooltip. Several may share an x. */
+export interface ChartMarker {
+  /** Must equal a row's x value. */
+  x: string;
+  label: string;
+  value: number;
+}
+
+/** Row key the marker dots are plotted under; never a real series. */
+export const MARKER_KEY = "__marker";
+
+/**
+ * The markers as the tooltip looks them up: each repeated on the rows a few
+ * pixels either side of its dot. A dense daily series is about a pixel per
+ * day, so a pointer on the dot is usually on a neighboring day. Sparse
+ * series get no spread.
+ */
+export function spreadMarkers(markers: readonly ChartMarker[], data: ChartRow[], xKey: string): ChartMarker[] {
+  const reach = Math.floor(data.length / 150);
+  const indexOf = new Map(data.map((row, i) => [String(row[xKey]), i]));
+  return markers.flatMap((m) => {
+    const at = indexOf.get(m.x);
+    if (at == null) return [];
+    return data.slice(Math.max(0, at - reach), at + reach + 1).map((row) => ({ ...m, x: String(row[xKey]) }));
+  });
+}
+
 /** What click handlers receive: the x value plus the full data row. */
 export interface ChartDatum {
   x: string;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { sliceWindow } from "@/lib/holdingWindow";
+import { incomeMarkers, sliceWindow } from "@/lib/holdingWindow";
 
 const point = (date: string, value: number, net: number, income = 0) =>
   ({ date, value, net_contributions: net, income });
@@ -37,5 +37,28 @@ describe("sliceWindow", () => {
 
   it("is empty with no history", () => {
     expect(sliceWindow([], "all")).toEqual({ rows: [], totals: null });
+  });
+});
+
+describe("incomeMarkers", () => {
+  const rows = [{ date: "2026-01-04" }, { date: "2026-01-11" }, { date: "2026-01-12" }];
+
+  it("marks the day itself, or the weekly point that first includes it", () => {
+    const markers = incomeMarkers(rows, [
+      { date: "2026-01-06", amount: 5 }, { date: "2026-01-08", amount: 6 }, { date: "2026-01-12", amount: 7 },
+    ]);
+
+    expect(markers).toEqual([
+      { x: "2026-01-11", label: "Dividend paid Jan 6, 2026", value: 5 },
+      { x: "2026-01-11", label: "Dividend paid Jan 8, 2026", value: 6 },
+      { x: "2026-01-12", label: "Dividend paid Jan 12, 2026", value: 7 },
+    ]);
+  });
+
+  it("leaves out payments outside the window, its baseline included", () => {
+    expect(incomeMarkers(rows, [
+      { date: "2025-12-01", amount: 1 }, { date: "2026-01-04", amount: 2 }, { date: "2026-02-01", amount: 3 },
+    ])).toEqual([]);
+    expect(incomeMarkers([], [{ date: "2026-01-04", amount: 2 }])).toEqual([]);
   });
 });

@@ -22,6 +22,10 @@ module Valuation
   # shares in, a custodian exit closing them out). A reinvested dividend is
   # both income and a purchase, so it is counted in both, and the return is
   # still right: it leaves as income and comes back as a contribution.
+  #
+  # A private fund nobody quotes has no value to draw. It is marked
+  # `priced: false` — its zeros mean "unknown", not "worthless" — and gets
+  # no rates of return; the money in, the money out and the income stand.
   class HoldingHistory
     extend T::Sig
 
@@ -57,18 +61,24 @@ module Valuation
       [ ledger, adjustments ].each { |h| h.each { |date, amount| flows[date] = flows.fetch(date, 0.0) + amount } }
       income.each { |date, amount| flows[date] = flows.fetch(date, 0.0) - amount }
 
+      priced  = priced?(values)
       metrics = PerformanceMetrics.new(values: values, flows: flows)
       summary = summarize(values, entries, adjustments, carried_in, metrics)
+      summary = summary.merge(twr_pct: nil, twr_annualized_pct: nil, xirr_pct: nil) unless priced
 
       {
         security_id:    @security.id,
         from:           from.to_s,
         to:             @to.to_s,
+        priced:         priced,
         summary:        summary,
         series:         series(values, ledger, adjustments, income, carried_in),
         income_by_year: income.group_by { |date, _| date.year }
                               .map { |year, rows| { year: year, amount: rows.sum { |_, a| a }.round(2) } }
                               .sort_by { |row| row[:year] },
+        income_events:  income.sort.filter_map do |date, amount|
+          { date: date.to_s, amount: amount.round(2) } unless amount.round(2).zero?
+        end,
         by_account:     accounts(by_account, adjustments_by_account, entries, from)
       }
     end
@@ -84,6 +94,17 @@ module Valuation
         @security.position_snapshots.where.not(Positions::CurrentPositions::COMPUTED_PREFIX_SQL).minimum(:as_of_date),
         SecurityConversion.confirmed.where(to_security_id: @security.id).minimum(:effective_date)
       ].compact.min
+    end
+
+    # Whether the value line means anything: something valued the holding on
+    # some day, or it's gone — never valued but fully sold, its zero today is
+    # real and the gain is simply what the sales made.
+    sig { params(values: T::Hash[Date, Float]).returns(T::Boolean) }
+    def priced?(values)
+      return true if values.each_value.any?(&:positive?)
+
+      !Position.open.exists?(security_id: @security.id) &&
+        !Positions::CurrentPositions.new.relation.where(security_id: @security.id).exists?([ "quantity > 0" ])
     end
 
     # Per-account series summed per day. Dense from `from` through `to`
@@ -197,8 +218,8 @@ module Valuation
     sig { returns(T::Hash[Symbol, T.untyped]) }
     def empty
       {
-        security_id: @security.id, from: nil, to: @to.to_s,
-        summary: nil, series: [], income_by_year: [], by_account: []
+        security_id: @security.id, from: nil, to: @to.to_s, priced: true,
+        summary: nil, series: [], income_by_year: [], income_events: [], by_account: []
       }
     end
   end

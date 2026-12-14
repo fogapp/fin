@@ -33,6 +33,7 @@ const HOLDING: SecurityHolding = {
     security_id: "sec-vti",
     from: "2025-01-01",
     to: "2026-06-30",
+    priced: true,
     summary: {
       value: 12_000, carried_in: 0, purchases: 11_000, sales: 1_000, transfers_in: 0, transfers_out: 0,
       other_flows: 0, net_contributions: 10_000, change_in_value: 2_000, income: 300, total_return: 2_300,
@@ -44,6 +45,7 @@ const HOLDING: SecurityHolding = {
       { date: "2026-06-30", value: 12_000, net_contributions: 10_000, income: 300 },
     ],
     income_by_year: [{ year: 2025, amount: 120 }, { year: 2026, amount: 180 }],
+    income_events: [{ date: "2025-12-15", amount: 120 }, { date: "2026-06-30", amount: 180 }],
     by_account: [
       { account_id: "a1", account_name: "Brokerage", value: 8_000, net_contributions: 7_000, change_in_value: 1_000, income: 200 },
       { account_id: "a2", account_name: "Roth IRA", value: 4_000, net_contributions: 3_000, change_in_value: 1_000, income: 100 },
@@ -63,6 +65,7 @@ beforeEach(() => {
     if (path === "/me") return ME_PAYLOAD as never;
     if (path === "/preferences") return { data: {} } as never;
     if (path === "/market/VTI/holding") return holding as never;
+    if (path === "/market/sec-fund/holding") return holding as never;
     if (path === "/market/VTI") return { ...SECURITY, position: null, recent_transactions: [] } as never;
     return [] as never;
   });
@@ -85,8 +88,28 @@ describe("Holding detail", () => {
     expect(apiMock.get).toHaveBeenCalledWith("/investment_transactions?security_id=sec-vti&limit=all");
   });
 
+  it("shows a private fund's money without calling it lost", async () => {
+    holding = {
+      ...HOLDING, id: "sec-fund", ticker: null, name: "Private Fund LP", display_name: "Private Fund LP",
+      history: {
+        ...HOLDING.history,
+        priced: false,
+        summary: { ...HOLDING.history.summary!, value: 0, change_in_value: -10_000, total_return: -9_700, twr_pct: null, twr_annualized_pct: null, xirr_pct: null },
+        series: HOLDING.history.series.map((p) => ({ ...p, value: 0 })),
+      },
+    };
+    renderApp({ initialPath: "/holdings/sec-fund", initialToken: "tok" });
+
+    expect(await screen.findByText("Private Fund LP")).toBeInTheDocument();
+    expect(screen.getByText("Money In and Out")).toBeInTheDocument();
+    expect(screen.getByText("Dividends by Year")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing has reported a price/)).toBeInTheDocument();
+    expect(screen.queryByText("Total return")).toBeNull();
+    expect(screen.queryByText(/-\$10,000|-\$10K/)).toBeNull();
+  });
+
   it("explains an instrument the household never held", async () => {
-    holding = { ...HOLDING, history: { ...HOLDING.history, from: null, summary: null, series: [], income_by_year: [], by_account: [] } };
+    holding = { ...HOLDING, history: { ...HOLDING.history, from: null, summary: null, series: [], income_by_year: [], income_events: [], by_account: [] } };
     renderApp({ initialPath: "/holdings/VTI", initialToken: "tok" });
 
     expect(await screen.findByText("No history for VTI")).toBeInTheDocument();

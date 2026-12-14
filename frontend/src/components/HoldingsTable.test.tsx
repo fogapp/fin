@@ -351,6 +351,22 @@ describe("HoldingsTable — refresh & navigation", () => {
   });
 });
 
+describe("HoldingsTable — holdings without a ticker showing", () => {
+  it.each([
+    ["a private fund, by its id", { ticker: null, name: "Private Fund LP", security_id: "sec-fund" }, "Private Fund LP", "/holdings/sec-fund"],
+    ["a labelled holding, by its ticker", { ticker: "VMFXX", label: "Emergency fund" }, "Emergency fund", "/holdings/VMFXX"],
+  ])("links %s", (_case, overrides, text, path) => {
+    renderWithRouter(
+      <>
+        <HoldingsTable holdings={[makeHolding(overrides)]} />
+        <LocationProbe />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: text }));
+    expect(screen.getByTestId("loc")).toHaveTextContent(path);
+  });
+});
+
 describe("HoldingsTable — labels", () => {
   it("prefers the label, then the ticker, then the description", () => {
     const { container } = renderWithRouter(

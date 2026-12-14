@@ -103,3 +103,24 @@ describe("ChartTooltip", () => {
     expect(document.querySelector("b")).toBeNull();
   });
 });
+
+describe("ChartTooltip markers", () => {
+  const payload = [
+    { name: "Value", dataKey: "value", value: 100 },
+    { name: "Events", dataKey: "__marker", value: 100 },
+  ];
+  const markers = [
+    { x: "2026-03-04", label: "Dividend paid", value: 12 },
+    { x: "2026-04-04", label: "Later", value: 13 },
+  ];
+
+  it("lists the hovered day's markers, not the dots' own series", () => {
+    render(<ChartTooltip active payload={payload} label="2026-03-04" markers={markers} />);
+
+    expect(screen.getByText("Dividend paid")).toBeInTheDocument();
+    expect(screen.getByText("$12.00")).toBeInTheDocument();
+    expect(screen.queryByText("Later")).toBeNull();
+    expect(screen.queryByText("Events")).toBeNull();
+    expect(screen.queryByText("Total")).toBeNull();
+  });
+});

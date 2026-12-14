@@ -1,7 +1,9 @@
 /** Slicing a holding's running totals (Valuation::HoldingHistory's series)
  *  to a chart window. */
 import { timeframeRange, type BuiltinTimeframe } from "@/components/charts/timeframe";
+import type { ChartMarker } from "@/components/charts";
 import type { HoldingHistory } from "@/api/types";
+import { formatDate } from "@/lib/utils";
 
 type Point = HoldingHistory["series"][number];
 
@@ -39,6 +41,24 @@ export function sliceWindow(series: Point[], preset: string): { rows: ChartRowDa
       income: last.income - base.income,
     },
   };
+}
+
+/** Each income payment as a chart marker, on the first row at or after its
+ *  day — older rows are weekly, each the last of its week, so a payment
+ *  lands on the point whose running total first includes it. Payments up to
+ *  the first row are the window's baseline, as in sliceWindow. */
+export function incomeMarkers(rows: { date: string }[], events: HoldingHistory["income_events"]): ChartMarker[] {
+  if (rows.length === 0) return [];
+
+  const markers: ChartMarker[] = [];
+  let i = 0;
+  for (const event of events) {
+    if (event.date <= rows[0].date) continue;
+    while (i < rows.length && rows[i].date < event.date) i += 1;
+    if (i === rows.length) break;
+    markers.push({ x: rows[i].date, label: `Dividend paid ${formatDate(event.date)}`, value: event.amount });
+  }
+  return markers;
 }
 
 function round2(n: number): number {

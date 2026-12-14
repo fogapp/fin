@@ -26,7 +26,7 @@ vi.mock("recharts", () => ({
 }));
 
 import { LineChart  } from "./LineChart";
-import { curveFor } from "./common";
+import { curveFor, spreadMarkers } from "./common";
 
 const DAILY = [
   { date: "2026-01-14", spend: 10, income: 3 },
@@ -73,6 +73,22 @@ describe("LineChart", () => {
     expect(boundaries[0]).toHaveAttribute("data-x", "2026-01");
   });
 
+  it("overlays markers as their own legend entry", () => {
+    render(
+      <MemoryRouter>
+        <LineChart
+          data={DAILY}
+          series={[{ key: "spend", label: "Spend" }]}
+          xKey="date"
+          markers={[{ x: "2026-01-15", label: "Payday", value: 5 }]}
+          markersLabel="Paydays"
+        />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByTestId("line").map((l) => l.getAttribute("data-name"))).toEqual(["Spend", "Paydays"]);
+    expect(screen.getByTestId("legend")).toBeInTheDocument();
+  });
+
   it("clicking the crosshair position emits the snapped datum", () => {
     const onSelect = vi.fn();
     render(
@@ -99,5 +115,20 @@ describe("curveFor", () => {
     expect(curveFor(45)).toBe("monotone");
     expect(curveFor(90)).toBe("monotone");  // 3 months daily
     expect(curveFor(365)).toBe("monotone"); // a year daily
+  });
+});
+
+describe("spreadMarkers", () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ d: String(i) }));
+
+  it("reaches the rows beside a dot on a dense series only", () => {
+    const marker = { x: "100", label: "Paid", value: 1 };
+    expect(spreadMarkers([marker], rows(450), "d").map((m) => m.x)).toEqual(["97", "98", "99", "100", "101", "102", "103"]);
+    expect(spreadMarkers([marker], rows(120), "d").map((m) => m.x)).toEqual(["100"]);
+  });
+
+  it("stops at the ends and drops markers off the chart", () => {
+    expect(spreadMarkers([{ x: "0", label: "", value: 1 }, { x: "999", label: "", value: 1 }], rows(150), "d").map((m) => m.x))
+      .toEqual(["0", "1"]);
   });
 });

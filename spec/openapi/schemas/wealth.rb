@@ -1715,12 +1715,12 @@ OpenapiSchemas.register({
     description: "A security with the household's holding of it over its whole life.",
     properties: {
       id: { type: :string },
-      ticker: { type: :string },
-      name: { type: :string },
+      ticker: { type: :string, nullable: true },
+      name: { type: :string, nullable: true },
       cusip: { type: :string, nullable: true },
       security_type: { type: :string, nullable: true },
       instrument_class: { "$ref" => "#/components/schemas/InstrumentClass" },
-      display_name: { type: :string },
+      display_name: { type: :string, nullable: true },
       slug: { type: :string, nullable: true },
       history: { "$ref" => "#/components/schemas/HoldingHistory" }
     },
@@ -1734,6 +1734,11 @@ OpenapiSchemas.register({
       security_id: { type: :string },
       from: { type: :string, nullable: true, description: "The baseline day; null when the household never held it" },
       to: { type: :string },
+      priced: {
+        type: :boolean,
+        description: "False when the holding is still held but nothing has ever priced it (a private fund): " \
+                     "value, change_in_value and total_return are then placeholders, not a loss"
+      },
       summary: {
         type: :object,
         nullable: true,
@@ -1778,6 +1783,15 @@ OpenapiSchemas.register({
           required: %w[year amount]
         }
       },
+      income_events: {
+        type: :array,
+        description: "Income per day it was paid, oldest first",
+        items: {
+          type: :object,
+          properties: { date: { type: :string }, amount: { type: :number } },
+          required: %w[date amount]
+        }
+      },
       by_account: {
         type: :array,
         items: {
@@ -1794,7 +1808,7 @@ OpenapiSchemas.register({
         }
       }
     },
-    required: %w[security_id from to summary series income_by_year by_account]
+    required: %w[security_id from to priced summary series income_by_year income_events by_account]
   },
   SecurityDetail: {
     type: :object,
