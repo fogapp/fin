@@ -49,7 +49,7 @@ beforeEach(() => {
         compact_stats: { spend: 0, income: 0, cc_count: 0, cc_avg: 0,
                          spend_change: 0, income_change: 0,
                          cc_count_change: 0, cc_avg_change: 0 },
-        portfolio_chart: {}, allocation: {}, monthly_spend: {}, income_series: {},
+        allocation: {}, monthly_spend: {}, income_series: {},
       } as never;
     }
     return [] as never;

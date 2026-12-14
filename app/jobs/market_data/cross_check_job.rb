@@ -1,8 +1,8 @@
 # typed: true
 
 module MarketData
-  # Daily second-source price verification, after the 5:00am candle sync so
-  # it compares today's freshly written series.
+  # Daily second-source price verification, after the overnight candle sync
+  # so it compares freshly written series.
   class CrossCheckJob < ApplicationJob
     extend T::Sig
 

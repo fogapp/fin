@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { TrendingUp, Plus, X, ChevronLeft } from "lucide-react";
 import { useDebounced } from "@/hooks/useDebounced";
 import { useHashParam } from "@/hooks/useHashParam";
@@ -7,12 +8,12 @@ import { useSyncPolling } from "@/hooks/useSyncPolling";
 import { useMarketColumnPrefs } from "@/hooks/useMarketColumnPrefs";
 import { SearchInput } from "@/components/SearchInput";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Autocomplete, type ComboboxOption } from "@/fog-ui/fog/combobox";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ErrorState } from "@/components/PageState";
 import { queries } from "@/api/queries";
-import { cn, formatCurrency, moneyColor } from "@/lib/utils";
+import { cn, formatCurrency, formatDate, moneyColor } from "@/lib/utils";
 import { SecurityDetailContent } from "@/pages/SecurityDetail";
 import { MarketOverview } from "@/components/market/MarketOverview";
 import { TrendSparkline } from "@/components/market/TrendSparkline";
@@ -22,6 +23,9 @@ import type { SecuritySummary, TickerSearchResult } from "@/api/types";
 import type { MarketColumnPrefs } from "@/hooks/useMarketColumnPrefs";
 import { invalidate, keys } from "@/api/keys";
 import { useWatchSecurity } from "@/hooks/mutations/useWatchSecurity";
+
+// The watchlist field's row for adding what was typed; never a ticker.
+const TYPED = "\u0000typed";
 
 // Detail-route param. Ticker when present; otherwise the id, which the
 // backend's find_by_param! accepts as a fallback.
@@ -92,12 +96,17 @@ export function Market() {
 
   // Remote ticker lookup for anything the local list doesn't have — debounced
   // so we don't burn provider quota on every keystroke.
+  // One character is a real query: F, T and V are tickers.
   const debouncedQ = useDebounced(search.trim(), 300);
   const remoteSearch = useQuery({
     ...queries.securitySearch(debouncedQ),
-    enabled: debouncedQ.length >= 2,
+    enabled: debouncedQ.length >= 1,
   });
-  const remoteResults = debouncedQ.length >= 2 ? remoteSearch.data?.results ?? [] : [];
+  const remoteResults = debouncedQ.length >= 1 ? remoteSearch.data?.results ?? [] : [];
+  // Why the lookup has nothing to show, when the reason isn't "no match".
+  const remoteProblem = debouncedQ.length >= 1 && !remoteSearch.isFetching
+    ? searchProblem(remoteSearch.isError ? "error" : remoteSearch.data?.status)
+    : null;
 
   function trackRemote(result: TickerSearchResult) {
     watch.mutate(
@@ -106,12 +115,19 @@ export function Market() {
     );
   }
 
-  function handleAdd(e: React.FormEvent) {
-    e.preventDefault();
-    const ticker = input.trim().toUpperCase();
+  // A hand-typed ticker goes up without a class: the server checks it against
+  // the search provider and answers 422 when there is no such symbol. A
+  // suggestion goes up with the name we know it by.
+  function addTicker(typed: string) {
+    const ticker = typed.trim().toUpperCase();
     if (!ticker) return;
     const existing = securities.find((s) => s.ticker === ticker);
     watch.mutate({ ticker, name: existing?.name ?? undefined });
+  }
+
+  function handleAdd(e: React.FormEvent) {
+    e.preventDefault();
+    addTicker(input);
   }
 
   // Only tickered securities can be watched, so suggestions require a ticker.
@@ -121,6 +137,15 @@ export function Market() {
         (s.ticker.includes(input.toUpperCase()) || (s.name ?? "").toLowerCase().includes(input.toLowerCase()))
       ).slice(0, 6)
     : [];
+  // What was typed leads the list, so Enter adds it as typed (as the field
+  // did before it had a list); the suggestions are an arrow away.
+  const typedTicker = input.trim().toUpperCase();
+  const tickerOptions: ComboboxOption[] = [
+    ...(typedTicker && !suggestions.some((s) => s.ticker === typedTicker)
+      ? [{ value: TYPED, label: typedTicker, hint: "add ticker" }]
+      : []),
+    ...suggestions.map((s) => ({ value: s.ticker!, label: s.ticker!, hint: s.name ?? undefined })),
+  ];
 
   const filteredWatchlist = filter(watchlist);
 
@@ -138,7 +163,7 @@ export function Market() {
   return (
     <div className="flex h-full">
       {/* List column */}
-      <div className={`flex-col border-r ${selectedTicker ? "hidden md:flex md:w-72" : "flex w-full md:w-72"}`}>
+      <section aria-label="Securities" className={`flex-col border-r ${selectedTicker ? "hidden md:flex md:w-72" : "flex w-full md:w-72"}`}>
         <div className="flex h-14 items-center gap-2 border-b px-4">
           <SearchInput
             ref={searchRef}
@@ -152,7 +177,6 @@ export function Market() {
             size="icon-sm"
             onClick={() => setAdding((v) => !v)}
             className={cn("shrink-0 hover:text-foreground", adding ? "bg-accent text-foreground" : "text-muted-foreground")}
-            title="Add to watchlist"
             aria-label="Add to watchlist"
           >
             <Plus size={16} />
@@ -161,33 +185,37 @@ export function Market() {
 
         {adding && (
           <form onSubmit={handleAdd} className="relative border-b px-3 py-2 flex items-center gap-2">
-            <Input
-              autoFocus
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Ticker symbol…"
-              aria-label="Ticker symbol"
-              className="h-7 flex-1 px-2.5"
-            />
+            <div className="flex-1">
+              <Autocomplete
+                autoFocus
+                freeText
+                aria-label="Ticker symbol"
+                placeholder="Ticker symbol…"
+                options={tickerOptions}
+                value={null}
+                onQueryChange={(typed) => { setInput(typed); if (watch.isError) watch.reset(); }}
+                onChange={(ticker) => {
+                  if (ticker === TYPED) addTicker(input);
+                  else if (ticker) addTicker(ticker);
+                }}
+                className="h-7 rounded-lg bg-background px-2.5 shadow-sm focus-visible:border-input focus-visible:ring-2 focus-visible:ring-primary"
+                renderOption={(o) => (
+                  <span className="flex w-full items-center justify-between">
+                    <span className="font-medium">{o.label}</span>
+                    <span className="ml-2 truncate text-xs text-muted-foreground">{o.hint}</span>
+                  </span>
+                )}
+              />
+            </div>
             <Button type="submit" size="xs" disabled={!input.trim() || watch.isPending}>
               {watch.isPending ? "Adding…" : "Add"}
             </Button>
-            {suggestions.length > 0 && (
-              <div className="absolute top-full left-3 right-3 z-50 mt-0.5 rounded-lg border bg-card shadow-lg">
-                {suggestions.map((s) => (
-                  <button
-                    key={s.ticker}
-                    type="button"
-                    onClick={() => { if (s.ticker) watch.mutate({ ticker: s.ticker, name: s.name ?? undefined }); }}
-                    className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-accent transition-colors first:rounded-t-lg last:rounded-b-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
-                  >
-                    <span className="font-medium">{s.ticker}</span>
-                    <span className="text-xs text-muted-foreground truncate ml-2">{s.name}</span>
-                  </button>
-                ))}
-              </div>
-            )}
           </form>
+        )}
+        {adding && watch.isError && (
+          <p role="alert" className="border-b px-4 py-1.5 text-tiny text-negative">
+            {(watch.error as Error)?.message || "Couldn't add that ticker."}
+          </p>
         )}
 
         <div className="flex-1 overflow-y-auto">
@@ -248,12 +276,31 @@ export function Market() {
             />
           )}
 
-          {!isLoading && q && filteredWatchlist.length === 0 && trackedMatches.length === 0 && remoteResults.length === 0 && !remoteSearch.isFetching && (
-            <EmptyState title="No securities match the current filters." className="py-6" />
+          {!isLoading && q && filteredWatchlist.length === 0 && trackedMatches.length === 0 && remoteResults.length === 0 && !remoteSearch.isFetching && !remoteProblem && (
+            <EmptyState title={`No securities match “${search.trim()}”.`} className="py-6" />
+          )}
+
+          {/* The lookup couldn't be made — say so, rather than an empty list
+              that reads as "no such ticker". */}
+          {q && remoteProblem && (
+            <div className="border-t px-4 py-3" role="status">
+              <p className="text-caption font-semibold tracking-tight">{remoteProblem.title}</p>
+              <p className="mt-0.5 text-tiny text-muted-foreground">
+                {remoteProblem.body}
+                {remoteProblem.settings && (
+                  <>
+                    {" "}
+                    <Link to="/settings#topic=integrations" className="font-medium text-primary hover:underline">
+                      Open integrations
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
           )}
 
           {/* Remote lookup — tickers not tracked yet, added on click */}
-          {q.length >= 2 && (remoteResults.length > 0 || remoteSearch.isFetching) && (
+          {q.length >= 1 && (remoteResults.length > 0 || remoteSearch.isFetching) && (
             <div className="border-t pb-1.5">
               <p className="px-4 pt-3 text-caption font-semibold tracking-tight">Not in your list</p>
               {remoteSearch.isFetching && (
@@ -261,7 +308,7 @@ export function Market() {
               )}
               {remoteResults.map((r) => (
                 <button
-                  key={r.ticker}
+                  key={`${r.instrument_class}:${r.ticker}`}
                   type="button"
                   onClick={() => trackRemote(r)}
                   disabled={watch.isPending}
@@ -278,7 +325,7 @@ export function Market() {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       {/* Detail pane */}
       <div className={`flex-col overflow-y-auto ${selectedTicker ? "flex flex-1" : "hidden md:flex md:flex-1"}`}>
@@ -299,6 +346,27 @@ export function Market() {
       </div>
     </div>
   );
+}
+
+/** The message for a lookup that couldn't be made; null when it was. */
+function searchProblem(status: string | undefined): { title: string; body: string; settings?: boolean } | null {
+  switch (status) {
+    case "unconfigured":
+      return {
+        title: "Ticker lookup isn't set up",
+        body: "Add a Tiingo or Alpha Vantage key to search for stocks, ETFs and funds you don't track yet.",
+        settings: true,
+      };
+    case "rate_limited":
+      return {
+        title: "Ticker lookup is out of requests",
+        body: "The market data provider's allowance is used up for now. Try again later, or add the ticker with +.",
+      };
+    case "error":
+      return { title: "Ticker lookup failed", body: "The market data provider didn't answer. Try again in a moment." };
+    default:
+      return null;
+  }
 }
 
 function SecurityRow({ security: s, selected, prefs, onClick, onRemove }: {
@@ -346,7 +414,7 @@ function SecurityRow({ security: s, selected, prefs, onClick, onRemove }: {
         )}
       </div>
       <div className="ml-2 shrink-0 flex items-center gap-1.5">
-        <StalenessBadge price={s.latest_price} />
+        <StalenessBadge price={s.latest_price} instrumentClass={s.instrument_class} />
         {prefs.sparkline && s.spark.length > 1 && (
           <TrendSparkline data={s.spark} width={44} height={16} className="shrink-0" />
         )}
@@ -354,7 +422,7 @@ function SecurityRow({ security: s, selected, prefs, onClick, onRemove }: {
           {value1Text && (
             <p
               className="text-xs tabular-nums leading-tight"
-              title={s.latest_price ? priceSourceLabel(s.latest_price.source) : undefined}
+              title={s.latest_price ? `${priceSourceLabel(s.latest_price.source)} · ${formatDate(s.latest_price.date)}` : undefined}
             >
               {value1Text}
             </p>

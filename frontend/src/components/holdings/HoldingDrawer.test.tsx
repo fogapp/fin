@@ -108,13 +108,13 @@ describe("HoldingDrawer — label editing", () => {
     await waitFor(() => expect(apiMock.patch).toHaveBeenCalledTimes(2));
   });
 
-  it("refuses to send a request for a holding with no security_id", () => {
+  it("refuses to send a request for a holding with no security_id", async () => {
     renderDrawer(makeHolding({ security_id: undefined as unknown as string }));
     const input = screen.getByLabelText("Label");
     fireEvent.change(input, { target: { value: "Emergency fund" } });
     fireEvent.blur(input);
 
     expect(apiMock.patch).not.toHaveBeenCalled();
-    expect(screen.getByText(/reload the page/i)).toBeInTheDocument();
+    expect(await screen.findByText(/reload the page/i)).toBeInTheDocument();
   });
 });

@@ -20,11 +20,29 @@ export async function postImport(path: string, body: FormData | Record<string, u
   throw new Error(json.error || json.errors?.join(", ") || `HTTP ${res.status}`);
 }
 
-/** Checks a CSV against the import formats without importing it. */
-export async function previewFile(file: File, accountId: string): Promise<ImportPreview> {
+/** The dialog's word for "let the server detect the broker preset". */
+export const AUTO_PRESET = "auto";
+
+/** Whether a file is worth offering the broker choice for: it reads as a
+ *  broker's export (or several), a broker was already chosen, or nothing
+ *  recognised it — not a bank export or a spreadsheet that went in fine. */
+export function showsPresetPicker(preview: ImportPreview, chosen: string) {
+  return (
+    chosen !== AUTO_PRESET ||
+    preview.preset != null ||
+    preview.detected_presets.length > 0 ||
+    preview.format === "unknown" ||
+    preview.format === "transactions"
+  );
+}
+
+/** Checks a CSV against the import formats without importing it. `preset`
+ *  reads it as that broker's export instead of detecting one. */
+export async function previewFile(file: File, accountId: string, preset: string = AUTO_PRESET): Promise<ImportPreview> {
   const form = new FormData();
   form.append("file", file);
   form.append("account_id", accountId);
+  if (preset !== AUTO_PRESET) form.append("preset", preset);
   const res = await fetch("/api/v1/imports/preview", {
     method: "POST",
     headers: { Authorization: `Bearer ${getToken()}` },

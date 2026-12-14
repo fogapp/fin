@@ -136,3 +136,95 @@ export const DENSE_SERIES_THRESHOLD = 45;
 export function curveFor(pointCount: number): "monotone" | "linear" {
   return pointCount >= DENSE_SERIES_THRESHOLD ? "monotone" : "linear";
 }
+
+// ── Fitted value scale ────────────────────────────────────────────────────────
+
+/**
+ * How a value axis picks its range. "zero" (recharts' default) always
+ * includes 0, which is right for amounts that build up from nothing — monthly
+ * spend, a stack's parts — because the bar or band height is the amount.
+ * "fit" frames the data's own range, which is right for a level that drifts —
+ * net worth, a balance, a price — where a $40k swing on a $1.2M line is the
+ * story and a zero baseline flattens it into a single pixel row.
+ */
+export type ValueDomain = "zero" | "fit";
+
+export interface ValueScale {
+  domain: [number, number];
+  ticks: number[];
+  step: number;
+}
+
+/** 1, 2, 2.5 or 5 × a power of ten — the smallest one at or above `raw`. */
+export function niceStep(raw: number): number {
+  if (!(raw > 0)) return 1;
+  const power = 10 ** Math.floor(Math.log10(raw));
+  const fraction = raw / power;
+  const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
+  return nice * power;
+}
+
+/**
+ * A value axis framed on the data rather than on zero: the data's range with a
+ * little headroom, widened to round tick steps. Zero is kept when the data
+ * crosses it, or when it lies within half the data's range of it (framing out
+ * such a small gap buys little and loses the honest baseline). Null when there
+ * is nothing finite to frame.
+ */
+export function fitScale(values: readonly unknown[], tickCount = 5): ValueScale | null {
+  const nums = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
+  if (nums.length === 0) return null;
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  const span = max > min ? max - min : Math.abs(max) * 0.02 || 1;
+
+  let lo = min - span * 0.08;
+  let hi = max + span * 0.08;
+  if (min >= 0 && (lo < 0 || min < span * 0.5)) lo = 0;
+  if (max <= 0 && (hi > 0 || -max < span * 0.5)) hi = 0;
+  if (hi <= lo) hi = lo + span;
+
+  const step = niceStep((hi - lo) / Math.max(1, tickCount - 1));
+  // Snap to the step, then clean float dust (0.1 + 0.2) off each tick.
+  const decimals = Math.max(0, -Math.floor(Math.log10(step)) + 2);
+  const clean = (v: number) => Number(v.toFixed(decimals));
+  const first = clean(Math.floor(lo / step) * step);
+  const last = clean(Math.ceil(hi / step) * step);
+  const ticks: number[] = [];
+  for (let i = 0; first + i * step <= last + step / 2; i++) ticks.push(clean(first + i * step));
+  return { domain: [first, last], ticks, step };
+}
+
+/** Fraction digits a step needs to print exactly: 0.25 → 2, 5 → 0. */
+function decimalsOf(step: number): number {
+  for (let d = 0; d < 6; d++) {
+    const scaled = step * 10 ** d;
+    if (Math.abs(scaled - Math.round(scaled)) < 1e-6) return d;
+  }
+  return 6;
+}
+
+/** Compact unit Intl will pick for a value: 1, 1e3 (K), 1e6 (M), 1e9 (B). */
+function compactUnit(v: number): number {
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return 1e9;
+  if (abs >= 1e6) return 1e6;
+  if (abs >= 1e3) return 1e3;
+  return 1;
+}
+
+/**
+ * Compact currency tick labels ("$1.2M", "$1.25M") with just enough fraction
+ * digits that neighbouring ticks never print the same — a fitted axis puts
+ * ticks $5k apart on a $1.2M line, where a fixed "$1.2M" would repeat.
+ */
+export function scaleTickFormat(scale: Pick<ValueScale, "step">): (v: number) => string {
+  return (v: number) => {
+    const unit = compactUnit(v);
+    const digits = v === 0 ? 0 : Math.min(3, decimalsOf(scale.step / unit));
+    return new Intl.NumberFormat("en-US", {
+      style: "currency", currency: "USD", notation: "compact",
+      minimumFractionDigits: 0, maximumFractionDigits: digits,
+    }).format(v);
+  };
+}

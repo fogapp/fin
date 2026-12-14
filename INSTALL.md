@@ -297,8 +297,8 @@ with different keys is refused at preflight (see Backups below).
 | Variable | Default | Purpose |
 |---|---|---|
 | `PORT` | `3000` | Puma port inside the container (Thruster fronts it on 80) |
-| `RAILS_MAX_THREADS` | `3` Puma / `5` DB pool | Thread count |
-| `JOB_CONCURRENCY` | `1` | Worker processes for the `default,workflows` queues |
+| `RAILS_MAX_THREADS` | `3` Puma / threads + 7 DB pool | Thread count |
+| `JOB_CONCURRENCY` | `1` | Worker processes for the fast `default` and `workflows` queues |
 | `RAILS_LOG_LEVEL` | `info` | |
 | `GIT_SHA` | from `REVISION` file or `git rev-parse` | Rotates API cache keys and ETags. **Set it on every deploy** or clients can keep revalidating a stale payload shape |
 | `FIN_OPEN_REGISTRATION` | `true` | Whether anyone can register a passkey. Set to `false` after creating your account (see ACCESS.md) |
@@ -337,8 +337,9 @@ web: ./bin/thrust ./bin/rails server
 worker: bundle exec ruby bin/jobs
 ```
 
-`config/queue.yml` starts three worker pools inside the single `worker`
-process: `default,workflows`; `market_data,backfill`; and `backup`. A job on a
+`config/queue.yml` starts two Solid Queue worker processes inside the single
+`worker` container: a fast one for `default` and `workflows`, and a heavy one
+for `backup`, `market_data` and `backfill` (in that priority order). A job on a
 queue not listed there never runs, so any new `queue_as` must be added to
 that file. `config/recurring.yml` schedules the nightly syncs, sweeps, and the
 monthly review. Cron times evaluate in the instance time zone, set in
@@ -360,7 +361,7 @@ otherwise asks you to do by hand:
   volume at `/rails/storage`.
 
 Fog reads `fog.yaml` on every deploy: it registers Fin for household sign-in
-and publishes Fin's `finance` integration offer (see ACCESS.md). It injects
+and publishes Fin's `finance` and `filing` integration offers (see ACCESS.md). It injects
 `FOG_API_URL` and `FOG_API_TOKEN` and backs Fin up through the fog-backup/2
 contract below.
 
@@ -398,6 +399,75 @@ set `FIN_OPEN_REGISTRATION=false` (a new registration founds a household
 and administers it).
 Artifacts stay under `storage/fog/backup/` for 24 hours and are then swept.
 
+**What a download holds.** Everything: every household's accounts,
+transactions, holdings, members' email addresses, and the files under
+`storage/`. Saved provider credentials (Plaid, Coinbase, Alchemy...) are in
+it too, encrypted with the instance's `AR_ENCRYPTION_*` keys, which the
+artifact does not carry (only their fingerprints). So a plain download is
+readable by anyone who gets the file, and with the instance keys as well,
+its credentials are readable too. Encrypt it if it will sit anywhere you
+don't fully trust.
+
+### Encrypted downloads
+
+Tick **Encrypt with a passphrase** in the Backup section and the download
+is a `.fogpack.tar.enc` instead: the same artifact, encrypted on the server
+before it leaves. Fin does not keep the passphrase. **If it is lost, the
+backup cannot be restored by anyone.** Only downloads are encrypted; what
+fog collects and stores is the plain artifact, as the fog-backup contract
+expects.
+
+To restore one, choose it at a fresh instance's restore door and enter the
+passphrase when asked (or pass `passphrase` to `POST /api/v1/setup/restore`
+or `POST /fog/restore`). It is decrypted and checked before anything is
+staged: a wrong passphrase, or a damaged or truncated file, is refused with
+nothing left behind. Restore-on-boot itself never decrypts, so an encrypted
+file placed on the volume by hand is refused at boot with a message saying
+so. Decrypt it first.
+
+**Decrypting without the instance.** Any Fin checkout or image can open
+one, with no database and no instance keys:
+
+```sh
+bin/rails "fin:backup:decrypt[fin-20261130-120000.fogpack.tar.enc,fin.fogpack.tar]"
+# in a container:
+docker run --rm -it -v "$PWD:/backup" <fin image> \
+  bin/rails "fin:backup:decrypt[/backup/fin.fogpack.tar.enc,/backup/fin.fogpack.tar]"
+```
+
+It asks for the passphrase on the terminal (or reads `FIN_BACKUP_PASSPHRASE`).
+`fin:backup:encrypt[in,out]` does the reverse, for an artifact fog collected.
+
+**The format** (`fin-backup-enc/1`, `app/services/fog_backup/envelope.rb`) is
+the STREAM chunked-AEAD construction over AES-256-GCM, keyed by scrypt. It
+is simple enough to reimplement from this description if Fin is ever gone.
+A 55-byte header, integers big-endian:
+
+| Offset | Bytes | Field |
+|---|---|---|
+| 0 | 8 | Magic `FINBKENC` |
+| 8 | 1 | Version, `1` |
+| 9 | 1 | scrypt log2(N) (17 as written today) |
+| 10 | 1 | scrypt r (8) |
+| 11 | 1 | scrypt p (1) |
+| 12 | 4 | Plaintext bytes per chunk (1 MiB) |
+| 16 | 16 | scrypt salt, random per file |
+| 32 | 7 | Nonce prefix, random per file |
+| 39 | 16 | Passphrase check |
+
+Then the chunks, each `ciphertext ‖ 16-byte GCM tag`. Every chunk holds a
+full chunk of plaintext except the last, which holds what remains and may
+be empty.
+
+- `scrypt(passphrase, salt, N, r, p)` derives 48 bytes, the passphrase as
+  NFC-normalized UTF-8. Bytes 0–31 are the AES-256 key; bytes 32–47 must
+  equal the header's passphrase check, or the passphrase is wrong.
+- Chunk *i*'s nonce is `prefix (7) ‖ i as uint32 (4) ‖ last (1)`, where
+  `last` is `1` on the final chunk and `0` on every other.
+- Every chunk's associated data is the whole 55-byte header.
+- A reader opens a record as the final one exactly when it is shorter than
+  chunk size + 16, so a file cut short, reordered, or extended fails a tag.
+
 **Produce a backup over the API** (requires `FOG_API_TOKEN`):
 
 ```sh
@@ -421,6 +491,10 @@ creating any user:
   installing; fog asks for the same keys and checks them against the
   artifact, or
 - `POST /fog/restore` with the artifact as the `artifact` multipart field.
+
+An encrypted download (`.fogpack.tar.enc`) restores through the first and
+last doors with its passphrase; see "Encrypted downloads" above. Fog's own
+install form takes plain artifacts, so decrypt one first for that route.
 
 Either route runs a preflight (format, app identity, key fingerprints), stages
 the artifact under `storage/fog/restore/`, arms a restore, and restarts the

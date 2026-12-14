@@ -28,15 +28,100 @@ module Importers
       T::Hash[Kind, String]
     )
 
-    sig { params(csv: String, account: T.untyped).void }
-    def initialize(csv:, account: nil)
-      @csv     = T.let(csv.dup.force_encoding("UTF-8").delete_prefix("﻿"), String)
+    # `preset` names a broker preset to read the file with (the dialog's
+    # override); nil or "auto" detects.
+    sig { params(csv: String, account: T.untyped, preset: T.nilable(String)).void }
+    def initialize(csv:, account: nil, preset: nil)
+      @csv     = T.let(Presets.text(csv), String)
       @account = account
+      @preset  = T.let(preset.presence == "auto" ? nil : preset.presence, T.nilable(String))
       @parse_error = T.let(nil, T.nilable(String))
     end
 
     sig { returns(T::Hash[Symbol, T.untyped]) }
     def call
+      presets = presets_check
+      return presets if presets.key?(:format)
+
+      table_preview.merge(presets)
+    end
+
+    private
+
+    # A broker export the presets recognise (or the one named) is previewed
+    # through its preset. Otherwise just the preset fields, to merge into
+    # the header-shape preview: none chosen, none detected.
+    sig { returns(T::Hash[Symbol, T.untyped]) }
+    def presets_check
+      lines    = Presets.lines(@csv)
+      detected = Presets.detect(lines)
+      fields   = { preset: nil, detected_presets: detected.map(&:key), presets: Presets.options }
+
+      chosen = begin
+        Dispatcher.preset_for(lines, @preset)
+      rescue Dispatcher::UnknownFormatError => e
+        return fields.merge(failure([], e.message)).merge(format: Kind::Transactions.serialize,
+                                                          format_label: T.must(LABELS[Kind::Transactions]))
+      end
+      return fields if chosen.nil?
+
+      fields.merge(preset_preview(chosen)).merge(preset: chosen.key)
+    end
+
+    sig { params(preset: Presets::Preset).returns(T::Hash[Symbol, T.untyped]) }
+    def preset_preview(preset)
+      reading = Presets::Reading.new(preset: preset, text: @csv)
+      label = "#{preset.label} transactions export"
+      unless reading.header?
+        return failure([], "No row has #{preset.label}'s columns (#{preset.signature.join(', ')}) — " \
+                           "is this the right broker?").merge(format_label: label)
+      end
+
+      rows     = reading.rows
+      problems = T.let([], T::Array[T::Hash[Symbol, T.untyped]])
+      sample   = T.let([], T::Array[T::Hash[Symbol, T.untyped]])
+      rows.each do |entry|
+        if entry.error
+          problems << { row: entry.record.line, message: entry.error } if problems.size < MAX_PROBLEMS
+          next
+        end
+        activity = T.must(entry.activity)
+        next if sample.size >= SAMPLE_ROWS
+
+        sample << {
+          row:         entry.record.line,
+          date:        activity.trade_date.iso8601,
+          description: activity.description || activity.action,
+          amount:      activity.amount.to_f,
+          type:        activity.type.description
+        }
+      end
+      invalid    = rows.count(&:error)
+      importable = rows.size - invalid
+      problems.unshift({ row: nil, message: "There are no transactions in this file." }) if importable.zero?
+      missing_account = reading.needs_account? && @account.nil?
+      if missing_account
+        problems.unshift({ row: nil, message: "#{preset.label}'s export doesn't say which account it's for — " \
+                                              "import it from that account." })
+      end
+
+      {
+        format:            Kind::Transactions.serialize,
+        format_label:      label,
+        ready:             importable.positive? && !missing_account,
+        headers:           [],
+        row_count:         rows.size,
+        columns:           [],
+        suggestions:       [],
+        imports_as:        nil,
+        sample:            sample,
+        problems:          problems,
+        invalid_row_count: invalid
+      }
+    end
+
+    sig { returns(T::Hash[Symbol, T.untyped]) }
+    def table_preview
       table = parse
       return failure([], "Fin couldn't read this as CSV: #{@parse_error}") if table.nil?
 
@@ -71,8 +156,6 @@ module Importers
         base.merge(ready: rows.any?, problems: rows.any? ? [] : [ { row: nil, message: "There are no rows under the header." } ])
       end
     end
-
-    private
 
     sig { returns(T.nilable(CSV::Table)) }
     def parse

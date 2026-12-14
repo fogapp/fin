@@ -1,4 +1,5 @@
-import type { ActiveFilter, GroupByKey, SortOption } from "@/components/FilterBar";
+import { applyConditions, newCondition, type Condition, type ConditionOperator } from "@/fog-ui/fog/table-engine";
+import type { FilterField } from "@/fog-ui/fog/table-filter-bar";
 import type { CashTransaction } from "@/api/types";
 
 /**
@@ -11,63 +12,81 @@ import type { CashTransaction } from "@/api/types";
  * arguments; the component keeps the state and the markup.
  */
 
-/** Does one filter hold for one transaction? */
-function matches(t: CashTransaction, f: ActiveFilter): boolean {
-  const v = f.value;
-  switch (f.field) {
-    case "merchant_id":
-      if (f.operator === "blank") return !t.merchant_id;
-      if (f.operator === "present") return !!t.merchant_id;
-      return t.merchant_id === v;
-    case "merchant_name":
-      if (f.operator === "blank") return !t.merchant_name;
-      if (f.operator === "present") return !!t.merchant_name;
-      if (f.operator === "contains") return t.merchant_name?.toLowerCase().includes(v.toLowerCase()) ?? false;
-      return t.merchant_name === v;
-    case "transaction_date":
-      if (f.operator === "month") return t.transaction_date.startsWith(v); // v = "YYYY-MM"
-      if (f.operator === "gte") return t.transaction_date >= v;
-      if (f.operator === "lte") return t.transaction_date <= v;
-      if (f.operator === "equals") return t.transaction_date === v;
-      return true;
-    case "category_id":
-      if (f.operator === "blank") return !t.category_id;
-      if (f.operator === "present") return !!t.category_id;
-      return t.category_id === v;
-    case "account_id":
-      if (f.operator === "blank") return !t.account_id;
-      if (f.operator === "present") return !!t.account_id;
-      return t.account_id === v;
-    case "source":
-      return t.source === v;
-    case "transaction_type":
-      return t.transaction_type === v;
-    case "amount": {
-      const a = Math.abs(t.amount), n = parseFloat(v);
-      if (f.operator === "greater_than") return a > n;
-      if (f.operator === "less_than") return a < n;
-      if (f.operator === "equals") return a === n;
-      return false;
-    }
-    case "description":
-      if (f.operator === "contains") return t.description?.toLowerCase().includes(v.toLowerCase()) ?? false;
-      if (f.operator === "equals") return t.description === v;
-      return false;
-    default:
-      return true;
-  }
+export type GroupByKey = string;
+export type SortDir = "asc" | "desc";
+/** A sort as Fin stores it (preferences, saved views): `{ field, dir }`. */
+export interface SortOption { field: string; dir: SortDir }
+
+/** The columns a transaction table can show. "tags" and "note" print under the description. */
+export const ALL_COLUMNS = ["date", "description", "merchant", "category", "account", "amount", "type", "tags", "note"] as const;
+export type ColumnKey = typeof ALL_COLUMNS[number];
+
+export const COLUMN_LABELS: Record<ColumnKey, string> = {
+  date: "Date", description: "Description", merchant: "Merchant",
+  category: "Category", account: "Account", amount: "Amount",
+  type: "Type", tags: "Tags", note: "Note",
+};
+
+export const SORT_FIELDS: { key: string; label: string }[] = [
+  { key: "date", label: "Date" },
+  { key: "amount", label: "Amount" },
+  { key: "merchant", label: "Merchant" },
+  { key: "category", label: "Category" },
+  { key: "description", label: "Description" },
+];
+
+export const GROUP_OPTIONS: { value: GroupByKey; label: string }[] = [
+  { value: "none", label: "None" },
+  { value: "month", label: "Month" },
+  { value: "merchant", label: "Merchant" },
+  { value: "category", label: "Category" },
+];
+
+const TYPES = ["Sale", "Return", "Payment", "Debit", "Credit", "Account Transfer"];
+
+/**
+ * What the cash tables filter on, and each field's value on a row. Merchant,
+ * category and account match by id; the amount compares its absolute value,
+ * so the sign never flips the operator. The filter bar adds its pickers to
+ * these (components/transactionFilterFields).
+ */
+export const CASH_CONDITION_FIELDS: FilterField<CashTransaction>[] = [
+  { key: "merchant_id", label: "Merchant", kind: "choice", value: (t) => t.merchant_id ?? "" },
+  { key: "category_id", label: "Category", kind: "choice", value: (t) => t.category_id ?? "" },
+  { key: "account_id", label: "Account", kind: "choice", value: (t) => t.account_id ?? "" },
+  { key: "transaction_date", label: "Date", kind: "date", value: (t) => t.transaction_date, blank: false },
+  {
+    key: "source", label: "Source", kind: "choice", value: (t) => t.source, blank: false,
+    options: [{ value: "credit_card", label: "Credit card" }, { value: "bank", label: "Bank" }],
+  },
+  { key: "transaction_type", label: "Type", kind: "choice", value: (t) => t.transaction_type, blank: false, options: TYPES.map((t) => ({ value: t, label: t })) },
+  { key: "amount", label: "Amount", kind: "number", value: (t) => Math.abs(t.amount), blank: false },
+  { key: "description", label: "Description", kind: "text", value: (t) => t.description, placeholder: "Enter text…" },
+  // Not offered for new filters (merchant_id is), but older saved views use it.
+  { key: "merchant_name", label: "Merchant name", kind: "text", value: (t) => t.merchant_name, pickable: false },
+];
+
+/**
+ * A condition from the wire (saved views, drill-down links, an old session's
+ * filters, which carried `_key`): a fresh id, the rest as it came.
+ */
+export function toCondition({ field, operator, value }: { field: string; operator: string; value?: unknown }): Condition {
+  return newCondition({ key: field, label: field, kind: "text" }, operator as ConditionOperator, String(value ?? ""));
 }
 
+/** A condition as the server takes it (saved views, the Office export): field, operator, value. */
+export function toWire({ field, operator, value }: Condition): { field: string; operator: string; value: string } {
+  return { field, operator, value };
+}
+
+/** The rows the conditions let through; the same array when there are none. */
 export function applyFilters(
   txns: CashTransaction[],
-  filters: ActiveFilter[],
+  conditions: readonly Condition[],
   matchAll: boolean,
 ): CashTransaction[] {
-  if (!filters.length) return txns;
-  return txns.filter((t) => {
-    const results = filters.map((f) => matches(t, f));
-    return matchAll ? results.every(Boolean) : results.some(Boolean);
-  });
+  if (!conditions.length) return txns;
+  return applyConditions(txns, CASH_CONDITION_FIELDS, conditions, matchAll);
 }
 
 /**

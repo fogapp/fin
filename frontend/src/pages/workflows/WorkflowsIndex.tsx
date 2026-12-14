@@ -12,7 +12,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { workflowTriggerLine } from "./draftSteps";
 import type { WorkflowRunStatus, WorkflowSummary } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
+import { Hint } from "@/fog-ui/fog/hint";
 
 // ── Trigger families ──────────────────────────────────────────────────────────
 // The smart axis: most households accumulate dozens of transaction rules that
@@ -234,7 +235,7 @@ export function WorkflowsIndex() {
             </div>
 
             {/* Smart segmentation by trigger family */}
-            <Tabs
+            <Segmented
               size="sm"
               aria-label="Filter by trigger family"
               value={family}
@@ -383,33 +384,38 @@ function WorkflowRow({ workflow: w, onToggle, onDelete, onRun, deleting }: RowAc
         )}
       </div>
 
-      <button
-        aria-label={`Run ${w.name} now`}
-        title="Run now"
-        onClick={() => onRun(w)}
-        className={ROW_ICON_BUTTON}
-      >
-        <Play size={14} />
-      </button>
+      <Hint text="Run now">
+        <button
+          aria-label={`Run ${w.name} now`}
+          onClick={() => onRun(w)}
+          className={ROW_ICON_BUTTON}
+        >
+          <Play size={14} />
+        </button>
+      </Hint>
 
-      <Link
-        to={`/workflows/${w.id}/runs`}
-        aria-label={`View runs of ${w.name}`}
-        className={ROW_ICON_BUTTON}
-      >
-        <History size={14} />
-      </Link>
+      <Hint text="View runs">
+        <Link
+          to={`/workflows/${w.id}/runs`}
+          aria-label={`View runs of ${w.name}`}
+          className={ROW_ICON_BUTTON}
+        >
+          <History size={14} />
+        </Link>
+      </Hint>
 
       {/* Seeded system workflows can't be deleted */}
       {!w.seed_key && (
-        <button
-          aria-label={`Delete ${w.name}`}
-          disabled={deleting}
-          onClick={() => onDelete(w)}
-          className={cn(ROW_ICON_BUTTON, "hover:text-destructive")}
-        >
-          <Trash2 size={14} />
-        </button>
+        <Hint text="Delete workflow">
+          <button
+            aria-label={`Delete ${w.name}`}
+            disabled={deleting}
+            onClick={() => onDelete(w)}
+            className={cn(ROW_ICON_BUTTON, "hover:text-destructive")}
+          >
+            <Trash2 size={14} />
+          </button>
+        </Hint>
       )}
     </div>
   );

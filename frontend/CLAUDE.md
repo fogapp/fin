@@ -13,12 +13,13 @@ Stack: React 19 + TypeScript + Vite + Tailwind CSS v4 + Radix. Path alias `@/` �
    `text-green-700`). 16 themes depend on this. Exception: `src/components/charts/theme.ts`.
 2. **Themes** are `data-theme` on `<html>`. When adding/editing one, update **both**
    `src/index.css` and the `THEMES` array in `src/hooks/useTheme.ts` (and
-   `DARK_THEME_IDS` in `charts/theme.ts` if dark). Test light, dark, and Copper (split, default).
+   `DARK_THEME_IDS` in `charts/theme.ts` and the `dark` variant in
+   `src/fog-ui.adapter.css` if dark or split). Test light, dark, and Eclipse (split, default).
 3. **Components**: primitives in `src/components/ui/` are **mandatory** — `Button`,
    `Input`/`Select`/`Textarea`/`Checkbox`/`Label`/`Field`, `Dialog`/`Drawer` (Radix),
    `useConfirm()` (never `window.confirm`/`alert` — lint-banned), `toast` (never a
-   per-page toast), `Tabs`, `Badge`, `EmptyState`/`ErrorState`/`Skeleton`,
-   `PageHeader`/`SectionRailNav`. Author new primitives with `cn()` + an inline
+   per-page toast), `Segmented` (a choice) or fog-ui's tabs (a strip that swaps panels), `Badge`, `EmptyState`/`ErrorState`/`Skeleton`,
+   `PageHeader`/`SectionRail`. Author new primitives with `cn()` + an inline
    object-literal variant map — don't add CVA.
 4. **Formatting**: use `formatCurrency` / `formatPercent` / `formatDate` from
    `@/lib/utils`. Standard null placeholder is `—`.
@@ -33,7 +34,7 @@ Grep your diff for hardcoded colors and confirm nothing breaks on dark/split the
 ```bash
 # should return nothing in app UI (charts/theme.ts is the only allowed exception).
 # Scans .ts too — helpers that return class strings (lib/*.ts) count as UI.
-grep -rnE '#[0-9a-fA-F]{3,6}|(bg|text|border|ring)-(blue|green|red|gray|slate|zinc|sky|emerald|amber|neutral|stone|orange|yellow|purple|violet|indigo|teal|cyan|pink|rose|lime|fuchsia)-[0-9]|ring-ring|bg-popover|text-popover|text-\[[0-9]+px\]' src --include='*.tsx' --include='*.ts' | grep -v 'charts/theme' | grep -v 'charts/SankeyChart' | grep -v '\.test\.'
+grep -rnE '#[0-9a-fA-F]{3,6}|(bg|text|border|ring)-(blue|green|red|gray|slate|zinc|sky|emerald|amber|neutral|stone|orange|yellow|purple|violet|indigo|teal|cyan|pink|rose|lime|fuchsia)-[0-9]|ring-ring|bg-popover|text-popover|text-\[[0-9]+px\]' src --include='*.tsx' --include='*.ts' --exclude-dir=fog-ui | grep -v 'charts/theme' | grep -v 'charts/SankeyChart' | grep -v '\.test\.'
 ```
 
 ## API types are generated

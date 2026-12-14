@@ -1,22 +1,31 @@
 @import "tailwindcss";
+/* fog-ui components (managed copies) and this app\'s mapping onto their colours. */
+@import "./fog-ui/theme.css";
+@import "./fog-ui.adapter.css";
 
+/* Light, Dark and Eclipse (the default) are Fin's own themes, and their
+   palette is the icon's: the dark surfaces are its tile (#0B140D at the page,
+   #16271A raised and in Eclipse's sidebar), the primary its brushed green
+   (#8FC46B on dark, #447C33 on light, where white text reads on it at 5:1),
+   and the light surfaces are white with a faint tint of the same green. The
+   other thirteen themes are alternatives with palettes of their own. */
 @theme {
   --color-background: hsl(0 0% 100%);
-  --color-foreground: hsl(224 71% 4%);
-  --color-muted: hsl(220 14% 96%);
-  --color-muted-foreground: hsl(220 9% 46%);
-  --color-border: hsl(220 13% 91%);
-  --color-input: hsl(220 13% 91%);
-  --color-primary: hsl(221 83% 53%);
+  --color-foreground: hsl(133 29% 6%);
+  --color-muted: hsl(120 14% 96%);
+  --color-muted-foreground: hsl(125 8% 42%);
+  --color-border: hsl(120 11% 90%);
+  --color-input: hsl(120 11% 90%);
+  --color-primary: hsl(106 42% 34%);
   --color-primary-foreground: hsl(0 0% 100%);
-  --color-secondary: hsl(220 14% 96%);
-  --color-secondary-foreground: hsl(224 71% 4%);
-  --color-accent: hsl(220 14% 96%);
-  --color-accent-foreground: hsl(224 71% 4%);
+  --color-secondary: hsl(120 14% 96%);
+  --color-secondary-foreground: hsl(133 29% 6%);
+  --color-accent: hsl(120 14% 96%);
+  --color-accent-foreground: hsl(133 29% 6%);
   --color-destructive: hsl(0 84% 60%);
   --color-destructive-foreground: hsl(0 0% 100%);
   --color-card: hsl(0 0% 100%);
-  --color-card-foreground: hsl(224 71% 4%);
+  --color-card-foreground: hsl(133 29% 6%);
 
   /* ── Semantic status colors ──────────────────────────────────────────────
      Gain/loss + warning, tuned for LIGHT surfaces here and re-declared for
@@ -50,6 +59,56 @@
   --color-warning:  hsl(38 95% 55%);
 }
 
+/* Fin's own themes have a leaf-green primary, which an emerald gain would sit
+   too close to: a gain must never read as a link or a button. So in these
+   three `positive` moves to teal (the "up" of a candlestick chart), well
+   clear of the primary's yellow-green. The other themes keep the emerald. */
+:root:not([data-theme]),
+[data-theme=""],
+[data-theme="eclipse"] {
+  --color-positive: hsl(174 85% 25%);
+}
+[data-theme="dark"] {
+  --color-positive: hsl(172 66% 50%);
+}
+
+/* The mark for the surface it sits on (components/FinMark): the drawing for
+   light surfaces, or the one for dark — the dark themes, and the sidebar of
+   the split ones. */
+:root {
+  --brand-mark: url("./assets/fin-mark-on-light.svg");
+}
+[data-theme="dark"],
+[data-theme="midnight"],
+[data-theme="dusk"],
+[data-theme="slate"],
+[data-theme="ember"],
+[data-theme="eclipse"] [data-sidebar],
+[data-theme="sage"] [data-sidebar],
+[data-theme="plum"] [data-sidebar],
+[data-theme="copper"] [data-sidebar] {
+  --brand-mark: url("./assets/fin-mark-on-dark.svg");
+}
+
+/* Native chrome (scrollbars, form controls, autofill) for the surface it sits
+   on. Without this the browser draws light scrollbars on the dark themes.
+   Same surface list as the mark above, and as the dark variant in
+   fog-ui.adapter.css. */
+:root {
+  color-scheme: light;
+}
+[data-theme="dark"],
+[data-theme="midnight"],
+[data-theme="dusk"],
+[data-theme="slate"],
+[data-theme="ember"],
+[data-theme="eclipse"] [data-sidebar],
+[data-theme="sage"] [data-sidebar],
+[data-theme="plum"] [data-sidebar],
+[data-theme="copper"] [data-sidebar] {
+  color-scheme: dark;
+}
+
 @layer base {
   * { border-color: var(--color-border); }
   html, body {
@@ -70,22 +129,22 @@
 
   /* ── Dark ── */
   [data-theme="dark"] {
-    --color-background: hsl(224 71% 4%);
-    --color-foreground: hsl(213 31% 91%);
-    --color-muted: hsl(223 47% 11%);
-    --color-muted-foreground: hsl(215 20% 55%);
-    --color-border: hsl(216 34% 17%);
-    --color-input: hsl(216 34% 17%);
-    --color-primary: hsl(217 91% 65%);
-    --color-primary-foreground: hsl(222 47% 11%);
-    --color-secondary: hsl(222 47% 11%);
-    --color-secondary-foreground: hsl(213 31% 91%);
-    --color-accent: hsl(216 34% 17%);
-    --color-accent-foreground: hsl(213 31% 91%);
+    --color-background: hsl(133 29% 6%);
+    --color-foreground: hsl(105 22% 90%);
+    --color-muted: hsl(134 28% 12%);
+    --color-muted-foreground: hsl(125 10% 56%);
+    --color-border: hsl(132 24% 18%);
+    --color-input: hsl(132 24% 18%);
+    --color-primary: hsl(96 43% 59%);
+    --color-primary-foreground: hsl(133 29% 6%);
+    --color-secondary: hsl(134 28% 12%);
+    --color-secondary-foreground: hsl(105 22% 90%);
+    --color-accent: hsl(132 24% 18%);
+    --color-accent-foreground: hsl(105 22% 90%);
     --color-destructive: hsl(0 63% 55%);
-    --color-destructive-foreground: hsl(213 31% 91%);
-    --color-card: hsl(224 71% 6%);
-    --color-card-foreground: hsl(213 31% 91%);
+    --color-destructive-foreground: hsl(105 22% 90%);
+    --color-card: hsl(134 28% 9%);
+    --color-card-foreground: hsl(105 22% 90%);
   }
 
   /* ── Midnight ── */
@@ -292,32 +351,32 @@
   /* ── Eclipse (split) ── */
   [data-theme="eclipse"] {
     --color-background: hsl(0 0% 100%);
-    --color-foreground: hsl(224 71% 4%);
-    --color-muted: hsl(220 14% 96%);
-    --color-muted-foreground: hsl(220 9% 46%);
-    --color-border: hsl(220 13% 91%);
-    --color-input: hsl(220 13% 91%);
-    --color-primary: hsl(221 83% 53%);
+    --color-foreground: hsl(133 29% 6%);
+    --color-muted: hsl(120 14% 96%);
+    --color-muted-foreground: hsl(125 8% 42%);
+    --color-border: hsl(120 11% 90%);
+    --color-input: hsl(120 11% 90%);
+    --color-primary: hsl(106 42% 34%);
     --color-primary-foreground: hsl(0 0% 100%);
-    --color-secondary: hsl(220 14% 96%);
-    --color-secondary-foreground: hsl(224 71% 4%);
-    --color-accent: hsl(220 14% 96%);
-    --color-accent-foreground: hsl(224 71% 4%);
+    --color-secondary: hsl(120 14% 96%);
+    --color-secondary-foreground: hsl(133 29% 6%);
+    --color-accent: hsl(120 14% 96%);
+    --color-accent-foreground: hsl(133 29% 6%);
     --color-destructive: hsl(0 84% 60%);
     --color-destructive-foreground: hsl(0 0% 100%);
     --color-card: hsl(0 0% 100%);
-    --color-card-foreground: hsl(224 71% 4%);
+    --color-card-foreground: hsl(133 29% 6%);
   }
   [data-theme="eclipse"] [data-sidebar] {
-    --color-card: hsl(224 50% 8%);
-    --color-card-foreground: hsl(213 31% 91%);
-    --color-border: hsl(220 40% 14%);
-    --color-foreground: hsl(213 31% 91%);
-    --color-muted-foreground: hsl(215 20% 55%);
-    --color-accent: hsl(220 40% 14%);
-    --color-accent-foreground: hsl(213 31% 91%);
-    --color-primary: hsl(217 91% 65%);
-    --color-primary-foreground: hsl(224 50% 8%);
+    --color-card: hsl(134 28% 12%);
+    --color-card-foreground: hsl(105 22% 90%);
+    --color-border: hsl(132 24% 19%);
+    --color-foreground: hsl(105 22% 90%);
+    --color-muted-foreground: hsl(125 10% 58%);
+    --color-accent: hsl(132 24% 19%);
+    --color-accent-foreground: hsl(105 22% 90%);
+    --color-primary: hsl(96 43% 59%);
+    --color-primary-foreground: hsl(133 29% 6%);
   }
 
   /* ── Sage (split) ── */
@@ -418,9 +477,4 @@
     scrollbar-width: none;
     &::-webkit-scrollbar { display: none; }
   }
-}
-
-@keyframes toast-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
 }

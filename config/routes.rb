@@ -47,6 +47,8 @@ Rails.application.routes.draw do
           post :bulk_update
           post :filter
           get  :transfer_search
+          # The change feed: new and changed rows since a cursor.
+          get  :changes
         end
         member do
           get    :similar
@@ -54,6 +56,9 @@ Rails.application.routes.draw do
           post   :add_tag
           delete :remove_tag
         end
+        # Where a transaction's paperwork lives in other apps: the one thing
+        # a filing-scoped token may write.
+        resources :links, only: [ :index, :create, :destroy ], controller: "transaction_links"
       end
       resources :saved_views, only: [ :index, :create, :update, :destroy ]
       resources :saved_reports, only: [ :index, :create, :destroy ]
@@ -96,6 +101,9 @@ Rails.application.routes.draw do
         resources :balance_snapshots, only: [ :index ], controller: "account_balance_snapshots"
         get :holdings, on: :member
       end
+      resources :account_groups, only: [ :index, :create, :update, :destroy ] do
+        patch :reorder, on: :collection
+      end
       resources :categories, only: [ :index, :show, :create, :update, :destroy ]
       resources :tags, only: [ :index, :show, :create, :destroy ]
       get "me",         to: "me#show"
@@ -119,8 +127,8 @@ Rails.application.routes.draw do
       resources :households,             only: [ :index, :create, :update, :destroy ]
       resources :household_memberships,  only: [ :index, :update, :destroy ]
       get "dashboard",  to: "dashboard#index"
+      get "dashboard/portfolio_chart", to: "dashboard#portfolio_chart"
       get "net_worth",  to: "net_worth#index"
-      get "net_worth/projection", to: "net_worth#projection"
       get "cashflow",              to: "cashflow#index"
       resources :subscriptions, only: [ :index, :show, :create, :update, :destroy ] do
         get :upcoming, on: :collection
@@ -137,8 +145,13 @@ Rails.application.routes.draw do
       get "cashflow/activity",      to: "cashflow#activity"
       get "cashflow/sankey",        to: "cashflow#sankey"
       get "cashflow/spend_breakdown", to: "cashflow#spend_breakdown"
+      get "fees",                  to: "fees#index"
       get "portfolio",             to: "portfolio#index"
       get "portfolio/performance", to: "portfolio#performance"
+      get "allocation",            to: "allocations#show"
+      get "allocation/plan",       to: "allocations#plan"
+      put "allocation/targets",    to: "allocations#update"
+      delete "allocation/targets", to: "allocations#destroy"
       get "stats",      to: "stats#index"
       get "stats/:key", to: "stats#show", constraints: { key: /[a-z0-9_]+/ }
       get "cost_basis",  to: "cost_basis#index"
@@ -172,6 +185,11 @@ Rails.application.routes.draw do
           post :dismiss
         end
       end
+      namespace :planning do
+        get "retirement", to: "retirement#show"
+        put "retirement", to: "retirement#update"
+        resources :goals, only: [ :index, :create, :update, :destroy ]
+      end
       get "tax_profile", to: "tax_profiles#show"
       put "tax_profile", to: "tax_profiles#update"
       namespace :tax do
@@ -198,17 +216,21 @@ Rails.application.routes.draw do
       resources :investment_transactions, only: [ :index, :create ] do
         member { post :reprocess }
       end
-      resources :securities, only: [ :index, :show ], path: "market" do
+      # The id is a ticker, and tickers carry dots (BRK.B): without the
+      # constraint Rails reads ".B" as a response format and looks up "BRK".
+      resources :securities, only: [ :index, :show ], path: "market", constraints: { id: %r{[^/]+} } do
         collection do
           post :watch
           get  :search
           get  :summary
+          get  :health
         end
         member do
           delete :unwatch
           post   :refresh
           get    :news
           get    :candles
+          get    :holding
         end
       end
       resources :buys,      only: [ :index ]

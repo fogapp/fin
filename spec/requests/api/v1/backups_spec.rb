@@ -162,6 +162,79 @@ RSpec.describe "Api::V1::Backups", type: :request do
     end
   end
 
+  describe "downloading with a passphrase" do
+    let(:passphrase) { "a long household passphrase" }
+
+    before { stage("aaa111") }
+
+    def decrypt(bytes, with: passphrase)
+      out = StringIO.new("".b)
+      FogBackup::Envelope.decrypt(input: StringIO.new(bytes), output: out, passphrase: with)
+      out.string
+    end
+
+    it "serves an encrypted copy whose URL carries nothing of the passphrase" do
+      post "/api/v1/backups/aaa111/download", params: { passphrase: passphrase }.to_json,
+        headers: headers.merge("Content-Type" => "application/json")
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["encrypted"]).to be(true)
+      url = response.parsed_body["url"]
+      expect(url).not_to include(passphrase)
+      expect(CGI.unescape(url)).not_to include(passphrase)
+      expect(Base64.decode64(CGI.unescape(url.split("ticket=").last).split("--").first)).not_to include(passphrase)
+
+      get url
+
+      expect(response).to have_http_status(:ok)
+      expect(response.headers["Content-Disposition"]).to include("fin-20260930-120000.fogpack.tar.enc")
+      expect(response.body).to start_with("FINBKENC")
+      expect(response.body).not_to include("tar bytes")
+      expect(decrypt(response.body)).to eq("tar bytes")
+      expect { decrypt(response.body, with: "a different passphrase") }.to raise_error(FogBackup::Envelope::WrongPassphrase)
+      expect(ActivityEntry.where(event: "backup.downloaded").last.summary).to include("passphrase-encrypted")
+    end
+
+    it "keeps the passphrase out of the log" do
+      filter = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters)
+      filtered = filter.filter("passphrase" => passphrase, "backup" => { "passphrase" => passphrase })
+      expect(filtered.to_s).not_to include(passphrase)
+    end
+
+    it "leaves the staged artifact itself unencrypted, as fog collects it" do
+      post "/api/v1/backups/aaa111/download", params: { passphrase: passphrase }, headers: headers
+      expect(FogBackup::Staging.artifact_path("aaa111").read).to eq("tar bytes")
+
+      post "/api/v1/backups/aaa111/download", headers: headers
+      get response.parsed_body["url"]
+      expect(response.body).to eq("tar bytes")
+      expect(response.headers["Content-Disposition"]).not_to include(".enc")
+    end
+
+    it "refuses a short passphrase" do
+      post "/api/v1/backups/aaa111/download", params: { passphrase: "short" }, headers: headers
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["error"]).to include("12 characters")
+    end
+
+    it "sweeps an encrypted copy once its time is up, and with its backup" do
+      post "/api/v1/backups/aaa111/download", params: { passphrase: passphrase }, headers: headers
+      url = response.parsed_body["url"]
+      expect(FogBackup::Staging.encrypted_root.children.size).to eq(1)
+
+      travel_to(20.minutes.from_now) do
+        get "/api/v1/backups", headers: headers
+        expect(FogBackup::Staging.encrypted_root.children).to be_empty
+      end
+      get url
+      expect(response).to have_http_status(:not_found)
+
+      post "/api/v1/backups/aaa111/download", params: { passphrase: passphrase }, headers: headers
+      delete "/api/v1/backups/aaa111", headers: headers
+      expect(FogBackup::Staging.encrypted_root.children).to be_empty
+    end
+  end
+
   describe "DELETE /api/v1/backups/:id" do
     it "removes a finished backup" do
       stage("aaa111")

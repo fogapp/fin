@@ -5,8 +5,9 @@
 # Household sign-in, fog-signin/1 (fog's docs/signin-contract.md): fog
 # registers Fin as a client of its OpenID provider and injects OIDC_ISSUER,
 # OIDC_CLIENT_ID and OIDC_CLIENT_SECRET. Fin holds the household's money, so
-# fog signs people in to it only with a passkey (acr: phr); a password
-# session is asked to step up first. fog maps its roles onto a household
+# fog asks for a passkey (acr: phr): a password session is asked to step up
+# first, and only someone who has never made a passkey is let in on their
+# password. fog maps its roles onto a household
 # membership's (admin, member), and the app's Sign-in tab in fog decides who
 # may sign in at all. Fin does not ask fog for email addresses. Outside fog
 # the same three variables point Fin at any OIDC provider.
@@ -23,13 +24,16 @@ signin:
 # Integrations, fog-integration/1 (fog's docs/integrations-contract.md). A
 # change here reaches the installed Fin with its next deploy.
 #
-# The offer: what other apps connect to on their Integrations tab in fog.
+# The offers: what other apps connect to on their Integrations tab in fog.
 # Fin's tokens are a person's and its data is the household's money, so
-# `finance` asks for consent: POST /fog/integrations answers a page on
-# Fin's console, /connect/<ticket>, where a household admin approves or
-# declines; approved, fog claims a read-only API token in their name
-# (FogIntegrations), minted for that app alone, and fills {{url}} with
-# Fin's address on the fog network. Needs fog to have a domain.
+# both ask for consent: POST /fog/integrations answers a page on Fin's
+# console, /connect/<ticket>, where a household admin approves or declines;
+# approved, fog claims an API token in their name (FogIntegrations), minted
+# for that app alone, and fills {{url}} with Fin's address on the fog
+# network. Needs fog to have a domain. `finance` mints a read-only token.
+# `filing` is for an app that files a payment's paperwork: its token reads
+# the same and may also attach links to transactions and remove the ones
+# it attached, nothing else.
 #
 # The wants: offers from other fog apps that Fin is built to use, suggested
 # first on its own tab. Office's `documents` sets OFFICE_URL and
@@ -45,10 +49,22 @@ integrations:
       consent: true
       env:
         FIN_URL: "{{url}}"
+        FIN_PUBLIC_URL: "{{public_url}}"
       secrets: [FIN_API_TOKEN]
       capabilities:
         - Read accounts, transactions and the budget
         - Read cashflow and net worth
+    - id: filing
+      title: Filing
+      blurb: This app can read the household's accounts, transactions, budget, cashflow and net worth in Fin, as the person who approves it, and attach links to transactions — the receipt or record a payment belongs to. It cannot change anything else.
+      consent: true
+      env:
+        FIN_URL: "{{url}}"
+        FIN_PUBLIC_URL: "{{public_url}}"
+      secrets: [FIN_FILING_TOKEN]
+      capabilities:
+        - Read accounts, transactions, the budget, cashflow and net worth
+        - Attach links to transactions, and remove the ones it attached
   wants:
     - offer: office/documents
     - offer: glass/monitoring

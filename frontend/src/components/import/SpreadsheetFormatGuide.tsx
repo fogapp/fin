@@ -4,6 +4,7 @@ import { queries } from "@/api/queries";
 import type { SpreadsheetFormat } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/fog-ui/fog/table";
 import { downloadCsv } from "@/lib/csv";
 import { cn } from "@/lib/utils";
 
@@ -46,29 +47,27 @@ export function SpreadsheetFormatGuide({ open, onToggle }: { open: boolean; onTo
 function FormatTable({ format }: { format: SpreadsheetFormat }) {
   return (
     <>
-      <div className="overflow-x-auto rounded-lg border bg-card">
-        <table className="w-full text-xs">
-          <thead className="bg-muted/40 text-left text-muted-foreground">
-            <tr>
-              <th className="px-2 py-1.5 font-medium">Column</th>
-              <th className="px-2 py-1.5 font-medium">Example</th>
-              <th className="px-2 py-1.5 font-medium">What goes in it</th>
-            </tr>
-          </thead>
-          <tbody>
-            {format.columns.map((c) => (
-              <tr key={c.name} className="border-t align-top">
-                <td className="whitespace-nowrap px-2 py-1.5">
-                  <code className="font-semibold text-foreground">{c.name}</code>
-                  <div className="text-caption text-muted-foreground">{c.required ? "Required" : "Optional"}</div>
-                </td>
-                <td className="whitespace-nowrap px-2 py-1.5 tabular-nums text-muted-foreground">{c.example}</td>
-                <td className="px-2 py-1.5 text-muted-foreground">{c.description}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <Table density="compact" inset={false} containerClassName="rounded-lg border bg-card" aria-label="Spreadsheet columns">
+        <TableHeader className="bg-muted/40">
+          <TableRow hover={false}>
+            <TableHead scope="col">Column</TableHead>
+            <TableHead scope="col">Example</TableHead>
+            <TableHead scope="col">What goes in it</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {format.columns.map((c) => (
+            <TableRow key={c.name} hover={false} className="align-top">
+              <TableCell className="whitespace-nowrap">
+                <code className="font-semibold text-foreground">{c.name}</code>
+                <div className="text-caption text-muted-foreground">{c.required ? "Required" : "Optional"}</div>
+              </TableCell>
+              <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">{c.example}</TableCell>
+              <TableCell className="text-muted-foreground">{c.description}</TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
 
       <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
         <li>{format.split_amount}</li>

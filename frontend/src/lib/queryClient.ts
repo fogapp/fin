@@ -1,16 +1,16 @@
 import { MutationCache, QueryCache, QueryClient } from "@tanstack/react-query";
 import { clearToken } from "@/api/client";
 import { toast } from "@/components/ui/toast";
+import { bounceToLogin } from "@/fog-ui/fog/return-to";
 
 /** Centralised handler: when any query/mutation hits 401, clear the token
- *  and bounce the user to /login. Without this, pages keep rendering with
+ *  and bounce the user to /login, remembering the page they were on so
+ *  signing in again brings them back to it. Without this, pages keep rendering with
  *  "unauthorized" stuck in their error state until the user refreshes. */
 export function handleUnauthorized(err: unknown) {
   if ((err as Error)?.message !== "unauthorized") return;
   clearToken();
-  if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-    window.location.assign("/login");
-  }
+  if (typeof window !== "undefined") bounceToLogin();
 }
 
 /** Factory shared with the integration test harness so tests exercise the

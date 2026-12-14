@@ -218,6 +218,42 @@ describe("TransactionTable — rendering", () => {
   });
 });
 
+describe("TransactionTable — columns", () => {
+  it("draws one skeleton cell per header while loading (tags and note aren't columns)", () => {
+    const { container } = renderWithRouter(<TransactionTable transactions={[]} isLoading />);
+    const headers = container.querySelectorAll("thead th").length;
+    const first = container.querySelector("tbody tr")!;
+    expect(first.querySelectorAll("td")).toHaveLength(headers);
+  });
+
+  it("saves the columns chosen in display options as the default", () => {
+    renderWithRouter(<TransactionTable transactions={[makeTx({ merchant_name: "Starbucks" })]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Display options" }));
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getByRole("columnheader", { name: "Account" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("txn-default-columns")!)).toContain("account");
+  });
+
+  it("shows transfers from the Display popover, and keeps it as the default", async () => {
+    const { client } = renderWithRouter(<TransactionTable transactions={[makeTx({ description: "COFFEE" }), makeTx({ description: "MOVE", transfer_id: "tr1" })]} />);
+    // Let the saved preferences arrive first, so they don't land over the toggle.
+    await waitFor(() => expect(client.getQueryState(["preferences"])?.status).toBe("success"));
+    expect(screen.queryByText("MOVE")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Display options" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show transfers" }));
+    expect(await screen.findByText("MOVE")).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("txn-default-show-transfers")!)).toBe(true);
+  });
+
+  it("leaves the default alone when the page chose the columns", () => {
+    renderWithRouter(<TransactionTable transactions={[makeTx()]} columns={["date", "category", "amount"]} />);
+    fireEvent.click(screen.getByRole("button", { name: "Display options" }));
+    fireEvent.click(screen.getByRole("button", { name: "Account" }));
+    expect(screen.getByRole("columnheader", { name: "Account" })).toBeInTheDocument();
+    expect(localStorage.getItem("txn-default-columns")).toBeNull();
+  });
+});
+
 describe("TransactionTable — CSV export", () => {
   it("downloads the currently visible rows as CSV", () => {
     renderWithRouter(
@@ -382,7 +418,7 @@ describe("TransactionTable — filters & search", () => {
         ]}
       />,
     );
-    fireEvent.click(screen.getByTitle("Search"));
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
     fireEvent.change(screen.getByPlaceholderText("Search…"), { target: { value: "amazon" } });
     expect(screen.getByText("Amazon")).toBeInTheDocument();
     expect(screen.queryByText("Costco")).toBeNull();
@@ -403,8 +439,8 @@ describe("TransactionTable — row selection & bulk actions", () => {
     fireEvent.click(selectAll);
     expect(screen.getByText("3 selected")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
-    expect(screen.getByText("0 selected")).toBeInTheDocument(); // bar collapses but keeps content
+    fireEvent.click(screen.getByRole("button", { name: "Clear selection" }));
+    expect(screen.queryByRole("region", { name: "Selected rows" })).toBeNull();
   });
 
   it("hides the checkbox column by default and drops the selection when toggled off", () => {
@@ -421,7 +457,7 @@ describe("TransactionTable — row selection & bulk actions", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Hide selection checkboxes" }));
     expect(screen.queryAllByRole("checkbox")).toHaveLength(0);
-    expect(screen.getByText("0 selected")).toBeInTheDocument();
+    expect(screen.queryByText("1 selected")).toBeNull();
   });
 
   it("remembers the checkbox column across mounts via saved preferences", () => {
@@ -442,6 +478,18 @@ describe("TransactionTable — row selection & bulk actions", () => {
     expect(screen.getByText("4 selected")).toBeInTheDocument();
   });
 
+  it("drops a ticked row from the selection when a search hides it", async () => {
+    renderWithRouter(
+      <TransactionTable transactions={[makeTx({ merchant_name: "Amazon" }), makeTx({ merchant_name: "Costco" })]} />,
+    );
+    revealCheckboxes();
+    fireEvent.click(screen.getByRole("checkbox", { name: /Select all/ }));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    fireEvent.change(screen.getByPlaceholderText("Search…"), { target: { value: "costco" } });
+    await waitFor(() => expect(screen.getByText("1 selected")).toBeInTheDocument());
+  });
+
   it("bulk-assigns a category through one bulk_update request", async () => {
     renderWithRouter(
       <TransactionTable
@@ -451,8 +499,8 @@ describe("TransactionTable — row selection & bulk actions", () => {
     revealCheckboxes();
     const [selectAll] = screen.getAllByRole("checkbox");
     fireEvent.click(selectAll);
-    fireEvent.click(screen.getByRole("button", { name: "Assign category" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Food" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Assign category" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Food" }));
 
     await waitFor(() => {
       expect(mockedApi.post).toHaveBeenCalledWith(
@@ -566,7 +614,7 @@ describe("TransactionTable — detail drawer", () => {
 describe("TransactionTable — saved views", () => {
   it("creates a saved view with the current filter state", async () => {
     renderWithRouter(<TransactionTable transactions={[makeTx()]} />);
-    fireEvent.click(screen.getByTitle("Saved views"));
+    fireEvent.click(screen.getByRole("button", { name: "Saved views" }));
     fireEvent.change(screen.getByPlaceholderText("View name…"), {
       target: { value: "Everything" },
     });
@@ -582,6 +630,28 @@ describe("TransactionTable — saved views", () => {
         secondary_sort: null,
       });
     });
+  });
+});
+
+describe("TransactionTable — applying a saved view", () => {
+  it("turns the view's conditions into pills and filters by them", async () => {
+    mockedApi.get.mockImplementation(async (path: string) => {
+      if (path === "/saved_views") {
+        return [ { id: "sv1", name: "Big ones", conditions: [{ field: "amount", operator: "greater_than", value: 100 }],
+                   match_all: true, group_by: null, primary_sort: null, secondary_sort: null } ] as never;
+      }
+      return [] as never;
+    });
+
+    renderWithRouter(
+      <TransactionTable transactions={[makeTx({ description: "SMALL", amount: -5 }), makeTx({ description: "LARGE", amount: -500 })]} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Saved views" }));
+    fireEvent.click(await screen.findByText("Big ones"));
+
+    expect(screen.getByRole("button", { name: "Filter: Amount > 100" })).toBeInTheDocument();
+    expect(screen.getByText("LARGE")).toBeInTheDocument();
+    expect(screen.queryByText("SMALL")).toBeNull();
   });
 });
 
@@ -620,7 +690,7 @@ describe("TransactionTable — saved view deletion", () => {
     });
 
     renderWithRouter(<TransactionTable transactions={[makeTx()]} />);
-    fireEvent.click(screen.getByTitle("Saved views"));
+    fireEvent.click(screen.getByRole("button", { name: "Saved views" }));
 
     expect(await screen.findByText("Groceries")).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/^Delete view /));

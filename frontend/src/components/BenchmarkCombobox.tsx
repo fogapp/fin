@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { X, Plus } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { ChipInput, type ComboboxOption } from "@/fog-ui/fog/combobox";
 import type { BenchmarkMeta } from "@/api/types";
+import { Hint } from "@/fog-ui/fog/hint";
 
 interface Props {
   selected: string[];
@@ -11,19 +12,23 @@ interface Props {
   colors: Record<string, string>;
 }
 
+/**
+ * The benchmarks a chart compares against: each a chip in its line's colour,
+ * then a "Compare…" field whose matches are the suggestions not yet chosen,
+ * or any other ticker as typed. fog-ui's ChipInput is the field; the chips
+ * are drawn here so each can wear its series colour.
+ */
 export function BenchmarkCombobox({ selected, onAdd, onRemove, suggestions, colors }: Props) {
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const dropdownMouseDown = useRef(false);
-
   const normalised = query.trim().toUpperCase();
 
-  const filtered = suggestions.filter(
-    (s) =>
-      !selected.includes(s.symbol) &&
-      (s.symbol.includes(normalised) || s.label.toUpperCase().includes(normalised))
-  );
+  const options: ComboboxOption[] = suggestions
+    .filter(
+      (s) =>
+        !selected.includes(s.symbol) &&
+        (s.symbol.includes(normalised) || s.label.toUpperCase().includes(normalised)),
+    )
+    .map((s) => ({ value: s.symbol, label: s.symbol, hint: s.label }));
 
   const canAddCustom =
     normalised.length > 0 &&
@@ -31,31 +36,8 @@ export function BenchmarkCombobox({ selected, onAdd, onRemove, suggestions, colo
     !selected.includes(normalised) &&
     !suggestions.some((s) => s.symbol === normalised);
 
-  const options = [
-    ...filtered,
-    ...(canAddCustom ? [{ symbol: normalised, label: normalised }] : []),
-  ];
-
-  function add(symbol: string) {
-    onAdd(symbol.toUpperCase());
-    setQuery("");
-    setOpen(false);
-    inputRef.current?.focus();
-  }
-
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") { e.stopImmediatePropagation(); setOpen(false); setQuery(""); }
-      if (e.key === "Enter" && options.length > 0) { e.preventDefault(); add(options[0].symbol); }
-    }
-    window.addEventListener("keydown", onKey, { capture: true });
-    return () => window.removeEventListener("keydown", onKey, { capture: true });
-  }, [open, options]); // eslint-disable-line react-hooks/exhaustive-deps
-
   return (
-    <div className="relative flex flex-wrap items-center gap-1">
-      {/* Selected chips */}
+    <div className="flex flex-wrap items-center gap-1">
       {selected.map((symbol) => (
         <span
           key={symbol}
@@ -63,62 +45,38 @@ export function BenchmarkCombobox({ selected, onAdd, onRemove, suggestions, colo
           className="flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
         >
           {symbol}
-          <button
-            onClick={() => onRemove(symbol)}
-            className="rounded-full opacity-60 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            aria-label={`Remove ${symbol}`}
-          >
-            <X size={10} />
-          </button>
+          <Hint text={`Remove ${symbol}`}>
+            <button
+              onClick={() => onRemove(symbol)}
+              className="rounded-full opacity-60 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              aria-label={`Remove ${symbol}`}
+            >
+              <X size={10} />
+            </button>
+          </Hint>
         </span>
       ))}
 
-      {/* Input trigger */}
       <div className="relative">
-        <div
-          className="flex cursor-text items-center gap-1 rounded-full border border-input px-2.5 py-0.5 text-xs text-muted-foreground hover:border-foreground/40 transition-colors"
-          onClick={() => { setOpen(true); inputRef.current?.focus(); }}
-        >
-          <Plus size={10} />
-          <input
-            ref={inputRef}
-            value={query}
-            onChange={(e) => { setQuery(e.target.value); setOpen(true); }}
-            onFocus={() => setOpen(true)}
-            onBlur={() => { if (!dropdownMouseDown.current) { setOpen(false); setQuery(""); } }}
-            placeholder="Compare…"
-            aria-label="Add benchmark to compare"
-            className="w-20 bg-transparent outline-none placeholder:text-muted-foreground"
-          />
-        </div>
-
-        {open && options.length > 0 && (
-          <div
-            className="absolute left-0 top-full z-50 mt-1 min-w-40 rounded-lg border bg-card shadow-md"
-            onMouseDown={() => { dropdownMouseDown.current = true; }}
-            onMouseUp={() => { dropdownMouseDown.current = false; }}
-          >
-            {options.map((opt) => {
-              const isCustom = !suggestions.some((s) => s.symbol === opt.symbol);
-              return (
-                <button
-                  key={opt.symbol}
-                  onClick={() => add(opt.symbol)}
-                  className={cn(
-                    "flex w-full items-center gap-2 px-3 py-2 text-left text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary",
-                    "first:rounded-t-lg last:rounded-b-lg"
-                  )}
-                >
-                  <span className="font-mono font-semibold">{opt.symbol}</span>
-                  {isCustom
-                    ? <span className="text-muted-foreground">add ticker</span>
-                    : <span className="text-muted-foreground">{opt.label}</span>
-                  }
-                </button>
-              );
-            })}
-          </div>
-        )}
+        <Plus size={10} className="pointer-events-none absolute top-1/2 left-2.5 z-10 -translate-y-1/2 text-muted-foreground" />
+        <ChipInput
+          aria-label="Add benchmark to compare"
+          placeholder="Compare…"
+          // The chosen are the chips above; the field only adds.
+          values={[]}
+          onChange={([symbol]) => { if (symbol) onAdd(symbol.toUpperCase()); }}
+          options={options}
+          onQueryChange={setQuery}
+          create={canAddCustom ? { label: (typed) => <><span className="font-mono font-semibold">{typed.toUpperCase()}</span><span className="text-muted-foreground">add ticker</span></>, onCreate: (typed) => onAdd(typed.trim().toUpperCase()) } : undefined}
+          renderOption={(o) => (
+            <>
+              <span className="font-mono font-semibold">{o.label}</span>
+              <span className="text-muted-foreground">{o.hint}</span>
+            </>
+          )}
+          className="h-auto min-h-0 w-28 rounded-full py-0.5 pr-2.5 pl-6 text-xs shadow-none hover:border-foreground/40"
+          contentClassName="w-auto min-w-40 text-xs"
+        />
       </div>
     </div>
   );

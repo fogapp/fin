@@ -31,6 +31,7 @@ const READY_PREVIEW = {
   format: "credit_card", format_label: "Credit card export", ready: true,
   headers: [], row_count: 3, invalid_row_count: 0, imports_as: null,
   columns: [], suggestions: [], problems: [], sample: [],
+  preset: null, detected_presets: [], presets: [],
 };
 
 /** Every added file is checked first (POST /imports/preview); `importResponse`

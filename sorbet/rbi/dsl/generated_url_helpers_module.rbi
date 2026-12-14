@@ -249,8 +249,6 @@ module GeneratedUrlHelpersModule
   sig { params(args: T.untyped).returns(String) }
   def api_v1_merchants_url(*args); end
 
-  sig { params(args: T.untyped).returns(String) }
-  def api_v1_net_worth_projection_url(*args); end
 
   sig { params(args: T.untyped).returns(String) }
   def api_v1_net_worth_url(*args); end

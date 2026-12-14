@@ -21,6 +21,11 @@ module Fin
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
 
+    # Active Storage only holds imported files (CSVs, backups), never images,
+    # so there are no variants to generate. Saying so silences the boot notice
+    # asking for the image_processing gem.
+    config.active_storage.variant_processor = :disabled
+
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     # Common ones are `templates`, `generators`, or `middleware`, for example.

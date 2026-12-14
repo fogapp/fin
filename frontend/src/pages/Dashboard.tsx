@@ -31,8 +31,8 @@ export function Dashboard() {
   const { selected, isCustomized, save } = useWidgetSelection();
   const [customizeOpen, setCustomizeOpen] = useState(false);
 
-  const hasPortfolioData =
-    Object.keys(data?.portfolio_chart ?? {}).length > 0 || Object.keys(data?.allocation ?? {}).length > 0;
+  // Current positions, which is what the ribbon's portfolio figures sum.
+  const hasPortfolioData = Object.keys(data?.allocation ?? {}).length > 0;
 
   if (isLoading) return <LoadingState />;
   if (error || !data) {

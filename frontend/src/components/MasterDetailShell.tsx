@@ -131,7 +131,6 @@ export function MasterDetailShell<T extends { id: string; name: string }>({
             size="icon-sm"
             onClick={() => setShowNew((v) => !v)}
             className="shrink-0 text-muted-foreground hover:text-foreground"
-            title={`New ${noun}`}
             aria-label={`New ${noun}`}
           >
             {showNew ? <X size={15} /> : <Plus size={15} />}

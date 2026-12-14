@@ -22,36 +22,45 @@ module Positions
       @security_ids = security_ids
     end
 
-    # {security_id => {bought_quantity:, bought_cost:}}
+    # {security_id => {bought_quantity:, bought_cost:}}, quantities in the
+    # instrument's current share units (Positions::SplitAdjustment) — the
+    # units the held quantity it's compared with is in. Unadjusted, 10 shares
+    # bought before a 4:1 split averaged at four times today's cost per share,
+    # and a post-split sale of 20 read as more than was ever bought.
     sig { returns(T::Hash[T.untyped, T::Hash[Symbol, Float]]) }
     def purchases
       @purchases ||= T.let(
-        InvestmentTransaction
-              .joins(:transaction_type)
-              .where(security_id: @security_ids, transaction_types: { category: Rebuild::INBOUND_CATEGORIES })
-              .group(:security_id)
-              .pluck(
-                :security_id,
-                Arel.sql("SUM(quantity)"),
-                Arel.sql("SUM(ABS(amount_usd) + COALESCE(commissions_usd, 0))")
-              )
-              .each_with_object({}) do |(sid, qty, cost), h|
-                h[sid] = { bought_quantity: qty.to_f, bought_cost: cost.to_f }
-              end,
+        begin
+          rows = InvestmentTransaction
+            .joins(:transaction_type)
+            .where(security_id: @security_ids, transaction_types: { category: Rebuild::INBOUND_CATEGORIES })
+            .group(:security_id, :trade_date)
+            .pluck(
+              :security_id, :trade_date,
+              Arel.sql("SUM(quantity)"),
+              Arel.sql("SUM(ABS(amount_usd) + COALESCE(commissions_usd, 0))")
+            )
+          rows.each_with_object({}) do |(sid, date, qty, cost), h|
+            totals = h[sid] ||= { bought_quantity: 0.0, bought_cost: 0.0 }
+            totals[:bought_quantity] += (qty.to_d * split_factor(sid, date)).to_f
+            totals[:bought_cost]     += cost.to_f
+          end
+        end,
         T.nilable(T::Hash[T.untyped, T::Hash[Symbol, Float]]),
       )
     end
 
-    # {security_id => sold quantity (positive)}
+    # {security_id => sold quantity (positive)}, in current share units.
     sig { returns(T::Hash[T.untyped, Float]) }
     def sold_quantities
       @sold_quantities ||= T.let(
         InvestmentTransaction
               .joins(:transaction_type)
               .where(security_id: @security_ids, transaction_types: { category: Rebuild::OUTBOUND_CATEGORIES })
-              .group(:security_id)
-              .pluck(:security_id, Arel.sql("SUM(quantity)"))
-              .each_with_object({}) { |(sid, qty), h| h[sid] = qty.to_f.abs },
+              .group(:security_id, :trade_date)
+              .pluck(:security_id, :trade_date, Arel.sql("SUM(quantity)"))
+              .each_with_object(Hash.new(BigDecimal("0"))) { |(sid, date, qty), h| h[sid] += qty.to_d * split_factor(sid, date) }
+              .to_h { |sid, qty| [ sid, qty.to_f.abs ] },
         T.nilable(T::Hash[T.untyped, Float]),
       )
     end
@@ -79,6 +88,15 @@ module Positions
         covered_quantity:   covered_qty,
         cost_basis:         covered_qty > 0 ? (avg_cost * covered_qty) : nil
       )
+    end
+
+    private
+
+    sig { params(security_id: T.untyped, date: Date).returns(BigDecimal) }
+    def split_factor(security_id, date)
+      @splits ||= T.let(SplitAdjustment.splits_by_security(@security_ids.map(&:to_s)),
+                        T.nilable(T::Hash[String, SplitAdjustment::Splits]))
+      SplitAdjustment.factor(@splits[security_id.to_s], date)
     end
   end
 end

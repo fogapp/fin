@@ -11,6 +11,8 @@ import { cn, formatCurrency } from "@/lib/utils";
 import { currentMonth, formatMonthShort } from "./budgetMonth";
 import type { BudgetCalendarCell, BudgetCalendarRow } from "@/api/types";
 import { AmountInput } from "./AmountInput";
+import { Hint } from "@/fog-ui/fog/hint";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/fog-ui/fog/table";
 
 // Year-at-a-glance grid: one row per budgeted category, one column per month,
 // each cell showing actual over planned. Past and current months carry both
@@ -54,22 +56,26 @@ export function BudgetCalendarView({ onSelectMonth }: {
           <p className="text-xs text-muted-foreground">Click this or a later month's amount to set a one-month budget for it.</p>
         </div>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Previous year"
-            onClick={() => setYear((y) => y - 1)}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <button
-            type="button"
-            aria-label="Next year"
-            onClick={() => setYear((y) => y + 1)}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <ChevronRight size={14} />
-          </button>
+          <Hint text="Previous year">
+            <button
+              type="button"
+              aria-label="Previous year"
+              onClick={() => setYear((y) => y - 1)}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <ChevronLeft size={14} />
+            </button>
+          </Hint>
+          <Hint text="Next year">
+            <button
+              type="button"
+              aria-label="Next year"
+              onClick={() => setYear((y) => y + 1)}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </Hint>
         </div>
       </div>
 
@@ -80,15 +86,15 @@ export function BudgetCalendarView({ onSelectMonth }: {
           className="py-16"
         />
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs">
-            <thead>
-              <tr className="border-b">
-                <th className="sticky left-0 z-10 bg-card px-4 py-2 text-left font-medium text-muted-foreground">Category</th>
+        <Table density="compact" inset={false} aria-label={`Budget for ${year}`}>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead scope="col" className="sticky left-0 z-10 bg-card px-4 py-2">Category</TableHead>
                 {data.months.map((m) => (
-                  <th
+                  <TableHead
                     key={m}
-                    className={cn("px-2 py-2 text-right font-medium text-muted-foreground", m === thisMonth && "bg-primary/5 text-primary")}
+                    scope="col"
+                    className={cn("py-2 text-right", m === thisMonth && "bg-primary/5 text-primary")}
                   >
                     <button
                       type="button"
@@ -98,11 +104,11 @@ export function BudgetCalendarView({ onSelectMonth }: {
                     >
                       {formatMonthShort(m)}
                     </button>
-                  </th>
+                  </TableHead>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {groups.map(({ key, label, rows }) => (
                 <CalendarGroup
                   key={key}
@@ -118,17 +124,16 @@ export function BudgetCalendarView({ onSelectMonth }: {
                   }}
                 />
               ))}
-            </tbody>
-            <tfoot>
-              <tr className="border-t-2">
-                <td className="sticky left-0 z-10 bg-card px-4 py-2 font-semibold">Total</td>
+            </TableBody>
+            <TableFooter className="border-t-2">
+              <TableRow hover={false}>
+                <TableCell className="sticky left-0 z-10 bg-card px-4 py-2 font-semibold">Total</TableCell>
                 {data.months.map((m) => (
                   <CalendarCell key={m} cell={data.totals[m]} month={m} thisMonth={thisMonth} emphasize />
                 ))}
-              </tr>
-            </tfoot>
-          </table>
-        </div>
+              </TableRow>
+            </TableFooter>
+          </Table>
       )}
     </div>
   );
@@ -145,23 +150,23 @@ function CalendarGroup({ label, rows, months, thisMonth, editing, onEdit, onSetA
 }) {
   return (
     <>
-      <tr className="border-b bg-muted/30">
-        <td colSpan={months.length + 1} className="sticky left-0 px-4 py-1 text-tiny font-semibold uppercase tracking-wide text-muted-foreground">
+      <TableRow hover={false} className="bg-muted/30">
+        <TableHead scope="rowgroup" colSpan={months.length + 1} className="sticky left-0 px-4 py-1 text-tiny font-semibold uppercase tracking-wide">
           {label}
-        </td>
-      </tr>
+        </TableHead>
+      </TableRow>
       {rows.map((row) => (
-        <tr key={row.category_id} className="border-b last:border-b-0">
-          <td className="sticky left-0 z-10 max-w-40 truncate bg-card px-4 py-1.5 font-medium" title={row.category_name}>
+        <TableRow key={row.category_id} hover={false}>
+          <TableHead scope="row" className="sticky left-0 z-10 max-w-40 truncate bg-card px-4 py-1.5 text-xs font-medium text-foreground" title={row.category_name}>
             {row.category_name}
             {row.annual != null && (
               <span className="block text-tiny font-normal text-muted-foreground">{formatCurrency(row.annual, true)}/yr</span>
             )}
-          </td>
+          </TableHead>
           {months.map((m) => {
             const isEditing = editing?.categoryId === row.category_id && editing.month === m;
             return isEditing ? (
-              <td key={m} className="px-1 py-1">
+              <TableCell key={m} className="px-1 py-1">
                 <AmountInput
                   autoFocus
                   allowEmpty
@@ -171,7 +176,7 @@ function CalendarGroup({ label, rows, months, thisMonth, editing, onEdit, onSetA
                   onCommit={(v) => onSetAmount(row.category_id, m, v)}
                   className="w-24"
                 />
-              </td>
+              </TableCell>
             ) : (
               <CalendarCell
                 key={m}
@@ -184,7 +189,7 @@ function CalendarGroup({ label, rows, months, thisMonth, editing, onEdit, onSetA
               />
             );
           })}
-        </tr>
+        </TableRow>
       ))}
     </>
   );
@@ -219,7 +224,7 @@ function CalendarCell({ cell, month, thisMonth, emphasize = false, onEdit }: {
   ) : plannedLabel;
 
   return (
-    <td className={cn("px-2 py-1.5 text-right tabular-nums", month === thisMonth && "bg-primary/5")}>
+    <TableCell className={cn("py-1.5 text-right tabular-nums", month === thisMonth && "bg-primary/5")}>
       {isFuture ? (
         <span className="text-muted-foreground">{plannedNode}</span>
       ) : (
@@ -232,6 +237,6 @@ function CalendarCell({ cell, month, thisMonth, emphasize = false, onEdit }: {
           </span>
         </span>
       )}
-    </td>
+    </TableCell>
   );
 }

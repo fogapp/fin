@@ -14,6 +14,10 @@ module Plaid
     sig { params(context: SyncContext).void }
     def initialize(context)
       @context = context
+      # Rows this sync already matched to a Plaid transaction, by creating or
+      # adopting them. Content dedup never offers one of these to a second
+      # transaction, so N identical transactions stay N rows.
+      @claimed = T.let(Set.new, T::Set[String])
     end
 
     sig do
@@ -70,7 +74,10 @@ module Plaid
       stored_amount = -txn.amount
       txn_date      = txn.authorized_date || txn.date
 
-      return if ::CashTransaction.exists?(source_row_hash: hash)
+      if (known_id = ::CashTransaction.where(source_row_hash: hash).pick(:id))
+        @claimed << known_id
+        return
+      end
 
       # Pending→posted settlement: Plaid retires the pending transaction_id and
       # issues the posted row under a NEW id, delivered as removed(pending) +
@@ -83,6 +90,7 @@ module Plaid
       if (pending_id = txn.pending_transaction_id) &&
          (pending_row = ::CashTransaction.find_by(source_row_hash: pending_id))
         adopt_posted(pending_row, txn, credit_card: plaid_account.credit?)
+        @claimed << pending_row.id
         result.modified += 1
         return
       end
@@ -94,9 +102,13 @@ module Plaid
       # Only safe on a reconnect-style sync (cursor was nil at sync start) — on an
       # incremental sync two genuinely distinct identical transactions (two
       # same-price purchases, same card, same day) would wrongly collapse into one.
+      # For the same reason a row is adopted at most once per sync (@claimed):
+      # six identical fares bought together are six transactions, and the second
+      # must not take over the row the first one just created or adopted.
       # update! (not update_columns) so the household DataVersion callback fires.
-      if @context.first_sync && (existing = ::CashTransaction.find_by(account: plaid_account.account, transaction_date: txn_date, amount: stored_amount, description: description))
+      if @context.first_sync && (existing = adoptable_row(plaid_account, txn_date, stored_amount, description))
         existing.update!(source_row_hash: hash)
+        @claimed << existing.id
         ::Issue.create!(
           title:    "Duplicate Plaid transaction merged",
           body:     "Plaid returned a transaction that already exists under a different ID, likely due to a reconnect. " \
@@ -117,7 +129,7 @@ module Plaid
       payment = transaction_type == ::CashTransaction::TransactionType::Payment
       match = payment ? nil : ::Merchants::RuleMatcher.match_result(description)
 
-      ::CashTransaction.create!(
+      created = ::CashTransaction.create!(
         source:           source,
         transaction_date: txn_date,
         post_date:        txn.date,
@@ -128,17 +140,35 @@ module Plaid
         merchant:         match&.merchant,
         category:         match&.category || (payment ? nil : category_from_plaid(txn)),
         account:          plaid_account.account,
-        source_row_hash:  hash
+        source_row_hash:  hash,
+        origin:           ::LedgerOrigin::PLAID,
+        pending:          txn.pending == true
       )
+      @claimed << created.id
       result.added += 1
     rescue ActiveRecord::RecordNotUnique
       # A concurrent sync inserted the same source_row_hash between our
       # exists? check and the create — the row is there, nothing to do.
     end
 
+    # The existing row a reconnect's re-issued transaction stands for: same
+    # account, date, amount and wording, and not already spoken for in this
+    # sync. Oldest first, so repeated runs pair rows the same way.
+    sig do
+      params(plaid_account: ::PlaidAccount, date: T.untyped, amount: T.untyped, description: T.untyped)
+        .returns(T.nilable(::CashTransaction))
+    end
+    def adoptable_row(plaid_account, date, amount, description)
+      ::CashTransaction
+        .where(account: plaid_account.account, transaction_date: date, amount: amount, description: description)
+        .where.not(id: @claimed.to_a)
+        .order(:created_at, :id)
+        .first
+    end
+
     # Settle a pending row onto its posted identity. Plaid-owned fields
-    # (identity, description, amount, dates, raw category) refresh from the
-    # posted data; user-owned state (merchant, category, transaction_type,
+    # (identity, description, amount, dates, raw category, pending) refresh
+    # from the posted data; user-owned state (merchant, category, transaction_type,
     # transfer link, memo, tags) is preserved. Merchant/category fill in from
     # the posted description only where the row has none, mirroring create.
     sig { params(existing: ::CashTransaction, txn: T.untyped, credit_card: T::Boolean).void }
@@ -153,6 +183,7 @@ module Plaid
         transaction_date: txn.authorized_date || txn.date,
         post_date:        txn.date,
         raw_category:     txn.personal_finance_category&.detailed,
+        pending:          txn.pending == true,
         merchant:         existing.merchant || match&.merchant,
         category:         existing.category || match&.category || (payment ? nil : category_from_plaid(txn))
       )
@@ -185,7 +216,8 @@ module Plaid
       existing.update!(
         description: txn.name,
         amount:      -txn.amount,
-        post_date:   txn.date
+        post_date:   txn.date,
+        pending:     txn.pending == true
       )
       replay_after_rewrite(existing)
       result.modified += 1

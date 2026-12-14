@@ -1,16 +1,18 @@
 import { useMemo } from "react";
 import { usePagination } from "@/hooks/usePagination";
-import type { ActiveFilter, GroupByKey, SortOption } from "@/components/FilterBar";
+import type { Condition } from "@/fog-ui/fog/table-engine";
 import type { CashTransaction } from "@/api/types";
 import {
   applyFilters,
   applyTransferVisibility,
   searchTransactions,
   sortTransactions,
+  type GroupByKey,
+  type SortOption,
 } from "@/lib/transactionTable";
 
 interface Options {
-  filters: ActiveFilter[];
+  filters: Condition[];
   matchAll: boolean;
   showTransfers: boolean;
   primarySort: SortOption;

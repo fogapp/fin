@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Archive, Check, Copy, Download, KeyRound, Link2, Loader2, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Archive, Check, Copy, Download, KeyRound, Link2, Loader2, Lock, Trash2 } from "lucide-react";
 import { queries } from "@/api/queries";
 import { api } from "@/api/client";
 import { invalidate, keys } from "@/api/keys";
@@ -9,13 +9,18 @@ import { downloadText, downloadUrl } from "@/lib/download";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { FieldError } from "@/components/ui/field";
+import { Field, FieldError } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { toast } from "@/components/ui/toast";
 import { SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useConfirm } from "@/components/ui/confirm";
 import { ErrorState } from "@/components/PageState";
 import { SettingsSection, SettingsSubsection } from "./SettingsSection";
 import type { Backup, BackupDownload, BackupKeys, BackupOverview, DeviceInvite, HouseholdMember } from "@/api/types";
+
+/** The server's floor for a download passphrase (FogBackup::Envelope). */
+const MIN_PASSPHRASE_LENGTH = 12;
 
 const DESCRIPTION =
   "A backup is a single file holding this whole instance: every account, transaction, rule and setting. " +
@@ -97,12 +102,31 @@ function BackupList({ overview }: { overview: BackupOverview }) {
     onSuccess: refresh,
   });
 
+  // Optional passphrase encryption. Held in component state only, and sent
+  // in the POST body — never in the download URL. The server encrypts a copy
+  // under it before answering, so an encrypted download takes a moment.
+  const [encrypt, setEncrypt] = useState(false);
+  const [passphrase, setPassphrase] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const passphraseError =
+    !encrypt ? null
+    : passphrase.length < MIN_PASSPHRASE_LENGTH ? `Use at least ${MIN_PASSPHRASE_LENGTH} characters.`
+    : confirmation !== passphrase ? "The passphrases don't match."
+    : null;
+  const canDownload = !encrypt || passphraseError === null;
+
   // The artifact can run to gigabytes, so it goes through the browser's own
   // download rather than fetch: the server trades the session for a URL that
   // works for a few minutes without a bearer header.
   const download = useMutation({
-    mutationFn: (id: string) => api.post<BackupDownload>(`/backups/${id}/download`),
-    onSuccess: ({ url }) => downloadUrl(url),
+    mutationFn: (id: string) =>
+      encrypt
+        ? api.post<BackupDownload>(`/backups/${id}/download`, { passphrase })
+        : api.post<BackupDownload>(`/backups/${id}/download`),
+    onSuccess: ({ url, encrypted }) => {
+      downloadUrl(url);
+      if (encrypted) toast.success("Encrypted backup downloading. Keep the passphrase somewhere safe.");
+    },
   });
 
   const remove = useMutation({
@@ -126,6 +150,8 @@ function BackupList({ overview }: { overview: BackupOverview }) {
               key={backup.id}
               backup={backup}
               downloading={download.isPending && download.variables === backup.id}
+              encrypting={encrypt}
+              canDownload={canDownload}
               onDownload={() => download.mutate(backup.id)}
               onRemove={async () => {
                 if (await confirm({
@@ -139,6 +165,18 @@ function BackupList({ overview }: { overview: BackupOverview }) {
           ))}
         </div>
       )}
+      {overview.backups.some((b) => b.status === "completed") && (
+        <EncryptOptions
+          encrypt={encrypt}
+          onEncryptChange={(on) => { setEncrypt(on); if (!on) { setPassphrase(""); setConfirmation(""); } }}
+          passphrase={passphrase}
+          onPassphraseChange={setPassphrase}
+          confirmation={confirmation}
+          onConfirmationChange={setConfirmation}
+          // Only once both fields have something in them: no scolding mid-typing.
+          error={passphrase && confirmation ? passphraseError : null}
+        />
+      )}
       <Button onClick={() => create.mutate()} disabled={running || create.isPending} className="gap-1.5">
         <Archive size={14} />
         {running || create.isPending ? "Creating backup…" : "Create backup"}
@@ -147,9 +185,70 @@ function BackupList({ overview }: { overview: BackupOverview }) {
   );
 }
 
-function BackupRow({ backup, downloading, onDownload, onRemove }: {
+function EncryptOptions({
+  encrypt, onEncryptChange, passphrase, onPassphraseChange, confirmation, onConfirmationChange, error,
+}: {
+  encrypt: boolean;
+  onEncryptChange: (on: boolean) => void;
+  passphrase: string;
+  onPassphraseChange: (value: string) => void;
+  confirmation: string;
+  onConfirmationChange: (value: string) => void;
+  error: string | null;
+}) {
+  return (
+    <div className="space-y-3 rounded-lg border px-4 py-3">
+      <label className="flex items-start gap-2.5 text-sm">
+        <Checkbox checked={encrypt} onChange={(e) => onEncryptChange(e.target.checked)} className="mt-0.5" />
+        <span>
+          <span className="font-medium">Encrypt with a passphrase</span>
+          <span className="block text-xs text-muted-foreground">
+            The download is encrypted before it leaves the server, so the file alone reveals nothing.
+            Restoring it asks for the passphrase.
+          </span>
+        </span>
+      </label>
+      {encrypt && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Passphrase" htmlFor="backup-passphrase">
+              <Input
+                id="backup-passphrase"
+                type="password"
+                autoComplete="new-password"
+                value={passphrase}
+                onChange={(e) => onPassphraseChange(e.target.value)}
+              />
+            </Field>
+            <Field label="Confirm passphrase" htmlFor="backup-passphrase-confirm">
+              <Input
+                id="backup-passphrase-confirm"
+                type="password"
+                autoComplete="new-password"
+                value={confirmation}
+                onChange={(e) => onConfirmationChange(e.target.value)}
+              />
+            </Field>
+          </div>
+          <FieldError>{error}</FieldError>
+          <p className="flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-foreground">
+            <AlertTriangle size={14} className="mt-px shrink-0 text-warning" />
+            <span>
+              Fin does not keep this passphrase. If it is lost, the backup cannot be restored by anyone, Fin included.
+              Store it in a password manager before you download.
+            </span>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function BackupRow({ backup, downloading, encrypting, canDownload, onDownload, onRemove }: {
   backup: Backup;
   downloading: boolean;
+  encrypting: boolean;
+  canDownload: boolean;
   onDownload: () => void;
   onRemove: () => void;
 }) {
@@ -192,16 +291,23 @@ function BackupRow({ backup, downloading, onDownload, onRemove }: {
       </div>
       <div className="flex shrink-0 items-center gap-1">
         {!failed && (
-          <Button variant="outline" size="sm" onClick={onDownload} disabled={downloading} className="gap-1.5">
-            <Download size={13} />
-            Download
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onDownload}
+            disabled={downloading || !canDownload}
+            tooltip={canDownload ? undefined : "Enter and confirm a passphrase first"}
+            className="gap-1.5"
+          >
+            {downloading ? <Loader2 size={13} className="animate-spin" /> : encrypting ? <Lock size={13} /> : <Download size={13} />}
+            {downloading && encrypting ? "Encrypting…" : encrypting ? "Download encrypted" : "Download"}
           </Button>
         )}
         <Button
           variant="ghost"
           size="icon-sm"
           onClick={onRemove}
-          title="Delete"
+          tooltip="Delete"
           aria-label="Delete backup"
           className="text-destructive hover:bg-destructive/10 hover:text-destructive"
         >
@@ -441,7 +547,8 @@ function RestoreSteps() {
         </li>
         <li>
           Anywhere else, open the new instance before anyone registers and
-          choose <span className="text-foreground">Restore from a backup instead</span>.
+          choose <span className="text-foreground">Restore from a backup instead</span>. An encrypted
+          backup (<span className="font-mono text-foreground">.enc</span>) asks for its passphrase there.
         </li>
         <li>
           If the address changed, confirm the move when asked, then open your sign-in link there. Settings → Issues

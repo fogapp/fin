@@ -1,33 +1,33 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import * as RadixDialog from "@radix-ui/react-dialog";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { Search, Store, Tags, Tag as TagIcon, Landmark, ArrowLeftRight, CreditCard, TrendingUp } from "lucide-react";
+import { Store, Tags, Tag as TagIcon, Landmark, ArrowLeftRight, CreditCard, TrendingUp } from "lucide-react";
 import { queries } from "@/api/queries";
 import { useDebounced } from "@/hooks/useDebounced";
-import { cn, formatCurrency } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
+import { Palette, PaletteGroup, PaletteItem } from "@/fog-ui/fog/palette";
 import type {
   SearchResults, SearchMerchantResult, SearchCategoryResult, SearchTagResult,
   SearchAccountResult, SearchTransactionResult, SearchLoanResult,
   SearchInvestmentTransactionResult, SearchSecurityResult,
 } from "@/api/types";
 
-// ── Cmd+K search overlay ─────────────────────────────────────────────────────
-// One flat, keyboard-navigable list built from GET /search's eight grouped
-// result arrays — `flat` is the single source of truth for both rendering
-// (grouped by type) and Up/Down/Enter navigation (indexed across the whole
-// list), so the two can never drift out of sync with each other.
+// ── Cmd+K search ────────────────────────────────────────────────────────────
+// fog-ui's palette over GET /search: the server finds and orders the rows, so
+// the palette shows them as given (filter={false}), one group per result
+// type in GROUP_META's order. The palette's field, arrows, Enter and Escape
+// are fog-ui's (cmdk); fin keeps the search, the rows and where each goes.
 
 type FlatItem =
-  | { type: "merchant"; key: string; row: SearchMerchantResult; globalIndex: number }
-  | { type: "category"; key: string; row: SearchCategoryResult; globalIndex: number }
-  | { type: "tag"; key: string; row: SearchTagResult; globalIndex: number }
-  | { type: "account"; key: string; row: SearchAccountResult; globalIndex: number }
-  | { type: "transaction"; key: string; row: SearchTransactionResult; globalIndex: number }
-  | { type: "loan"; key: string; row: SearchLoanResult; globalIndex: number }
-  | { type: "investment_transaction"; key: string; row: SearchInvestmentTransactionResult; globalIndex: number }
-  | { type: "security"; key: string; row: SearchSecurityResult; globalIndex: number };
+  | { type: "merchant"; key: string; row: SearchMerchantResult }
+  | { type: "category"; key: string; row: SearchCategoryResult }
+  | { type: "tag"; key: string; row: SearchTagResult }
+  | { type: "account"; key: string; row: SearchAccountResult }
+  | { type: "transaction"; key: string; row: SearchTransactionResult }
+  | { type: "loan"; key: string; row: SearchLoanResult }
+  | { type: "investment_transaction"; key: string; row: SearchInvestmentTransactionResult }
+  | { type: "security"; key: string; row: SearchSecurityResult };
 
 const GROUP_META: { type: FlatItem["type"]; label: string; icon: LucideIcon }[] = [
   { type: "merchant", label: "Merchants", icon: Store },
@@ -42,7 +42,7 @@ const GROUP_META: { type: FlatItem["type"]; label: string; icon: LucideIcon }[] 
 
 function buildFlat(data: SearchResults | undefined): FlatItem[] {
   if (!data) return [];
-  const items: Omit<FlatItem, "globalIndex">[] = [
+  const items: FlatItem[] = [
     ...data.merchants.map((row) => ({ type: "merchant" as const, key: `merchant-${row.id}`, row })),
     ...data.categories.map((row) => ({ type: "category" as const, key: `category-${row.id}`, row })),
     ...data.tags.map((row) => ({ type: "tag" as const, key: `tag-${row.id}`, row })),
@@ -55,7 +55,7 @@ function buildFlat(data: SearchResults | undefined): FlatItem[] {
       .map((row) => ({ type: "investment_transaction" as const, key: `it-${row.id}`, row })),
     ...data.securities.map((row) => ({ type: "security" as const, key: `security-${row.id}`, row })),
   ];
-  return items.map((item, globalIndex) => ({ ...item, globalIndex }) as FlatItem);
+  return items;
 }
 
 function hrefFor(item: FlatItem): string {
@@ -67,7 +67,7 @@ function hrefFor(item: FlatItem): string {
     case "transaction": return `/transactions/${item.row.id}`;
     case "loan":        return `/loans/${item.row.id}`;
     case "investment_transaction":
-      return `/market/${item.row.security_ticker ?? item.row.security_id}`;
+      return `/holdings/${encodeURIComponent(item.row.security_ticker ?? item.row.security_id ?? "")}`;
     case "security":    return `/market/${item.row.ticker ?? item.row.id}`;
   }
 }
@@ -107,7 +107,6 @@ export function CommandPalette({ open, onOpenChange }: {
 }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const [highlightedIndex, setHighlightedIndex] = useState(0);
   const debouncedQuery = useDebounced(query, 150);
   const trimmed = debouncedQuery.trim();
 
@@ -117,7 +116,7 @@ export function CommandPalette({ open, onOpenChange }: {
     placeholderData: keepPreviousData,
   });
 
-  const flat = useMemo(() => buildFlat(data), [data]);
+  const flat = useMemo(() => (trimmed.length > 0 ? buildFlat(data) : []), [data, trimmed]);
 
   // Reset per-open-cycle state without an effect: clear the query when the
   // dialog transitions closed (adjust-state-during-render, same pattern as
@@ -125,16 +124,7 @@ export function CommandPalette({ open, onOpenChange }: {
   const [prevOpen, setPrevOpen] = useState(open);
   if (prevOpen !== open) {
     setPrevOpen(open);
-    if (!open) {
-      setQuery("");
-      setHighlightedIndex(0);
-    }
-  }
-  // Re-clamp the highlight whenever the result set itself changes.
-  const [prevFlat, setPrevFlat] = useState(flat);
-  if (prevFlat !== flat) {
-    setPrevFlat(flat);
-    setHighlightedIndex(0);
+    if (!open) setQuery("");
   }
 
   function select(item: FlatItem) {
@@ -142,92 +132,48 @@ export function CommandPalette({ open, onOpenChange }: {
     onOpenChange(false);
   }
 
-  function handleKeyDown(e: React.KeyboardEvent) {
-    if (flat.length === 0) return;
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setHighlightedIndex((i) => Math.min(i + 1, flat.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setHighlightedIndex((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const item = flat[highlightedIndex];
-      if (item) select(item);
-    }
-  }
-
   return (
-    <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
-      <RadixDialog.Portal>
-        <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
-        <RadixDialog.Content
-          aria-describedby={undefined}
-          className="fixed left-1/2 top-[12vh] z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-xl border bg-card text-card-foreground shadow-xl focus:outline-none"
-        >
-          <RadixDialog.Title className="sr-only">Search</RadixDialog.Title>
-
-          <div className="flex items-center gap-2 border-b px-4 py-3">
-            <Search size={16} className="shrink-0 text-muted-foreground" />
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={handleKeyDown}
-              placeholder="Search merchants, categories, transactions, accounts…"
-              aria-label="Search"
-              className="w-full bg-transparent text-sm placeholder:text-muted-foreground focus-visible:outline-none"
-            />
-            <kbd className="shrink-0 rounded border px-1.5 py-0.5 text-tiny text-muted-foreground">Esc</kbd>
-          </div>
-
-          <div className="max-h-[60vh] overflow-y-auto p-2">
-            {trimmed.length === 0 ? (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                Search merchants, categories, tags, accounts, transactions, loans, and investments.
-              </p>
-            ) : flat.length > 0 ? (
-              GROUP_META.map((g) => {
-                const items = flat.filter((f) => f.type === g.type);
-                if (items.length === 0) return null;
-                const Icon = g.icon;
-                return (
-                  <div key={g.type} className="mb-1 last:mb-0">
-                    <p className="px-2.5 py-1 text-caption font-medium uppercase tracking-wide text-muted-foreground">
-                      {g.label}
-                    </p>
-                    {items.map((item) => {
-                      const { primary, secondary, meta } = describe(item);
-                      return (
-                        <button
-                          key={item.key}
-                          onClick={() => select(item)}
-                          onMouseEnter={() => setHighlightedIndex(item.globalIndex)}
-                          className={cn(
-                            "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors focus-visible:outline-none",
-                            item.globalIndex === highlightedIndex ? "bg-primary/8 text-primary" : "hover:bg-accent",
-                          )}
-                        >
-                          <Icon size={14} className="shrink-0 text-muted-foreground" />
-                          <span className="min-w-0 flex-1 truncate">
-                            {primary}
-                            {secondary && <span className="text-muted-foreground"> · {secondary}</span>}
-                          </span>
-                          {meta && <span className="shrink-0 font-mono tabular-nums text-muted-foreground">{meta}</span>}
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })
-            ) : isFetching ? (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">Searching…</p>
-            ) : (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">No results for &ldquo;{trimmed}&rdquo;</p>
-            )}
-          </div>
-        </RadixDialog.Content>
-      </RadixDialog.Portal>
-    </RadixDialog.Root>
+    <Palette
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Search"
+      placeholder="Search merchants, categories, transactions, accounts…"
+      search={query}
+      onSearchChange={setQuery}
+      filter={false}
+      loading={trimmed.length > 0 && isFetching && flat.length === 0}
+      loadingText="Searching…"
+      empty={
+        trimmed.length === 0
+          ? "Search merchants, categories, tags, accounts, transactions, loans, and investments."
+          : <>No results for &ldquo;{trimmed}&rdquo;</>
+      }
+      footer={<span>↑↓ to move · ↵ to open · esc to close</span>}
+    >
+      {GROUP_META.map((g) => {
+        const items = flat.filter((f) => f.type === g.type);
+        if (items.length === 0) return null;
+        const Icon = g.icon;
+        return (
+          <PaletteGroup key={g.type} heading={g.label}>
+            {items.map((item) => {
+              const { primary, secondary, meta } = describe(item);
+              return (
+                <PaletteItem
+                  key={item.key}
+                  value={item.key}
+                  icon={<Icon size={14} className="shrink-0 text-muted-foreground" />}
+                  hint={meta && <span className="font-mono text-sm tabular-nums">{meta}</span>}
+                  onSelect={() => select(item)}
+                >
+                  {primary}
+                  {secondary && <span className="text-muted-foreground"> · {secondary}</span>}
+                </PaletteItem>
+              );
+            })}
+          </PaletteGroup>
+        );
+      })}
+    </Palette>
   );
 }

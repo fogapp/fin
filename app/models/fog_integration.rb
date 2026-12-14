@@ -3,7 +3,7 @@
 
 # An app fog asked to connect to Fin (FogIntegrations). Pending until a
 # household admin answers at /connect/<ticket>; approved, it holds the
-# read-only API token minted for the app and its plaintext (encrypted) until
+# API token minted for the app (read or filing, by offer) and its plaintext (encrypted) until
 # fog claims it; claimed, it names the token fog reports on and revokes.
 class FogIntegration < ApplicationRecord
   extend T::Sig

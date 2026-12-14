@@ -8,7 +8,21 @@ module Importers
 
   # Shared scaffolding for the CSV importers: the CsvImport status lifecycle,
   # BOM-safe row enumeration, date/decimal parsing, error formatting, and
-  # dedup row hashing. Including classes implement `import_row!(row, result)`
+  # the three checks that keep an import from adding a transaction the ledger
+  # already holds:
+  #
+  #   1. source_row_hash — this exact row of this file was imported before
+  #      (#dedup_row_hash, #already_imported?).
+  #   2. content — the ledger already holds as many rows with this account,
+  #      date, amount and wording as the file has shown so far
+  #      (#ledger_holds?). This is what survives a bank adding a column or
+  #      reformatting a cell, either of which changes every row hash.
+  #   3. coverage — the account is fed by a bank connection, which is the
+  #      authority for the dates it supplies (#connection_covers?). The same
+  #      transaction arrives from the two feeds with different wording, so no
+  #      content check can pair them.
+  #
+  # Each skip is counted and its reason recorded in the import's notes. Including classes implement `import_row!(row, result)`
   # and may implement `prepare!` for per-file setup that should fail the
   # import as a whole (e.g. resolving the target account).
   module RowImport
@@ -32,7 +46,7 @@ module Importers
 
       csv_import&.update!(status: :processing, started_at: Time.current,
                           imported_count: 0, skipped_count: 0, error_count: 0,
-                          error_log: nil)
+                          error_log: nil, notes: nil)
 
       begin
         prepare! if respond_to?(:prepare!, true)
@@ -62,7 +76,8 @@ module Importers
         imported_count: result.imported,
         skipped_count: result.skipped,
         error_count: result.errors.size,
-        error_log: format_errors(result.errors)
+        error_log: format_errors(result.errors),
+        notes: format_skips
       )
 
       if csv_import
@@ -148,6 +163,132 @@ module Importers
     def already_imported?(model, hash, row)
       model.exists?(source_row_hash: hash) ||
         model.exists?(source_row_hash: Digest::SHA256.hexdigest(row.to_h.to_a.sort.to_s))
+    end
+
+    # Skips a row, remembering why for the import's notes.
+    sig { params(result: T.untyped, reason: String).void }
+    def skip!(result, reason)
+      result.skipped += 1
+      @skips = T.let(@skips, T.nilable(T::Hash[String, Integer]))
+      @skips ||= Hash.new(0)
+      @skips[reason] += 1
+    end
+
+    ALREADY_IMPORTED = "already imported from this file or an earlier one"
+    ALREADY_HELD     = "already in the account with the same date, amount and description"
+
+    # Whether the ledger already holds this row, by content rather than by
+    # row hash. `key` is the row's canonical content (account, date, amount,
+    # wording); the block counts the ledger rows that match it.
+    #
+    # The comparison is by count: the file's k-th row with some content is
+    # new only when the ledger held fewer than k such rows before this import
+    # touched them. Two identical purchases on one day both import, an
+    # overlapping statement adds nothing, and a later export that has gained
+    # a second identical purchase adds exactly that one. Call it for every
+    # row, skipped or not, so the count follows the file.
+    sig { params(key: T::Array[T.untyped], held: T.proc.returns(Integer)).returns(T::Boolean) }
+    def ledger_holds?(key, &held)
+      @content_seen = T.let(@content_seen, T.nilable(T::Hash[T.untyped, Integer]))
+      @content_held = T.let(@content_held, T.nilable(T::Hash[T.untyped, Integer]))
+      @content_seen ||= Hash.new(0)
+      @content_held ||= {}
+      @content_seen[key] += 1
+      # Read once, at first sight: before this import has added any such row.
+      @content_held[key] = held.call unless @content_held.key?(key)
+      @content_seen.fetch(key) <= @content_held.fetch(key)
+    end
+
+    # Cash-ledger rows with this content, for #ledger_holds?.
+    sig { params(account: T.untyped, date: T.nilable(Date), amount: T.untyped, description: T.untyped).returns(Integer) }
+    def cash_rows_like(account, date, amount, description)
+      return 0 if date.nil? || amount.nil?
+
+      CashTransaction.where(account_id: account&.id, transaction_date: date, amount: amount)
+                     .pluck(:description).count { |text| wording(text) == wording(description) }
+    end
+
+    # Investment-ledger rows with this content, for #ledger_holds?.
+    sig { params(attributes: T::Hash[Symbol, T.untyped]).returns(Integer) }
+    def investment_rows_like(attributes)
+      return 0 if attributes[:trade_date].nil?
+
+      InvestmentTransaction
+        .where(attributes.slice(:account, :trade_date, :transaction_type, :security))
+        .pluck(:quantity, :amount_usd, :amount_local, :description)
+        .count { |row| investment_content(row) == investment_content(attributes.values_at(:quantity, :amount_usd, :amount_local, :description)) }
+    end
+
+    # The canonical content of an investment row, for #ledger_holds?.
+    sig { params(attributes: T::Hash[Symbol, T.untyped]).returns(T::Array[T.untyped]) }
+    def investment_key(attributes)
+      [ attributes[:account]&.id, attributes[:trade_date], attributes[:transaction_type]&.id, attributes[:security]&.id,
+        investment_content(attributes.values_at(:quantity, :amount_usd, :amount_local, :description)) ]
+    end
+
+    # Quantity, amounts and description, at the precision the ledger stores them.
+    sig { params(values: T::Array[T.untyped]).returns(T::Array[T.untyped]) }
+    def investment_content(values)
+      quantity, amount_usd, amount_local, description = values
+      [ quantity.to_d.round(8), amount_usd.to_d.round(4), amount_local.to_d.round(4), wording(description) ]
+    end
+
+    # Wording as compared between a file and the ledger: case and spacing
+    # are the things banks change between exports.
+    sig { params(text: T.untyped).returns(String) }
+    def wording(text)
+      text.to_s.squish.downcase
+    end
+
+    # The reason to skip a row because a bank connection supplies `account`
+    # for its date, or nil when the file may add it.
+    #
+    # A connection covers from its earliest transaction in the account
+    # onward while the account is linked, and only up to its latest once the
+    # link is gone. Earlier history is the file's to fill.
+    #
+    # `date_sql` is the date the connection's own window runs on. For cash
+    # that is the posted date: Plaid's history starts at a posted date but
+    # reaches back to charges authorized before it, so measuring on the
+    # transaction date would claim days Plaid only partly delivers.
+    sig { params(model: T.untyped, date_sql: String, account: T.untyped, date: T.nilable(Date)).returns(T.nilable(String)) }
+    def connection_covers?(model, date_sql, account, date)
+      return nil if account.nil? || date.nil?
+
+      @coverage = T.let(@coverage, T.nilable(T::Hash[String, T.untyped]))
+      @coverage ||= {}
+      unless @coverage.key?(account.id)
+        fed = model.where(account_id: account.id, origin: LedgerOrigin::PLAID)
+        first = fed.minimum(Arel.sql(date_sql))
+        linked = PlaidAccount.where(account_id: account.id).exists?
+        @coverage[account.id] = first ? (first..(linked ? Date::Infinity.new : fed.maximum(Arel.sql(date_sql)))) : nil
+      end
+
+      range = @coverage[account.id]
+      return nil unless range&.cover?(date)
+
+      "from #{range.begin.iso8601} on, which the bank connection already supplies for #{account.name}"
+    end
+
+    CASH_COVERAGE_DATE = "COALESCE(post_date, transaction_date)"
+
+    # What the brokerage connection imports (Plaid::InvestmentTransactionSync
+    # maps only these). Transfers, deposits and the rest it drops, so for
+    # those the file is the only source and coverage does not apply.
+    sig { params(account: T.untyped, attributes: T::Hash[Symbol, T.untyped]).returns(T.nilable(String)) }
+    def brokerage_connection_covers?(account, attributes)
+      category = attributes[:transaction_type]&.category
+      return nil unless Plaid::InvestmentTransactionSync::TT_CATEGORIES.value?(category)
+
+      connection_covers?(InvestmentTransaction, "trade_date", account, attributes[:trade_date])
+    end
+
+    sig { returns(T.nilable(String)) }
+    def format_skips
+      @skips = T.let(@skips, T.nilable(T::Hash[String, Integer]))
+      return nil if @skips.blank?
+
+      @skips.map { |reason, count| "#{count} #{count == 1 ? 'row' : 'rows'} skipped: #{reason}" }.join("\n")
     end
 
     sig { params(errors: T.untyped).returns(T.nilable(String)) }

@@ -19,9 +19,10 @@ RSpec.describe "Sign in with fog", type: :request do
 
   around { |example| with_env(oidc_env.merge(off_fog)) { example.run } }
 
-  def identity(subject: "person:H/KIM", role: "member", handle: "kim", sid: "sid-1", acr: FogSignin::ACR_PASSKEY)
-    FogClient::Signin::Identity.new(issuer: issuer, subject: subject, handle: handle, name: handle.capitalize,
-                                    roles: [ role ], sid: sid, acr: acr, amr: [ "hwk", "user" ])
+  def identity(subject: "person:H/KIM", role: "member", handle: "kim", sid: "sid-1", acr: FogSignin::ACR_PASSKEY, previous: nil,
+               name: handle.capitalize, picture: nil)
+    FogClient::Signin::Identity.new(issuer: issuer, subject: subject, handle: handle, name: name, picture: picture,
+                                    roles: [ role ], sid: sid, acr: acr, amr: [ "hwk", "user" ], previous_subjects: previous)
   end
 
   # The provider answers through the shared flow; stand it in.
@@ -162,6 +163,20 @@ RSpec.describe "Sign in with fog", type: :request do
       expect(response.location).to start_with("http://www.example.com/auth/complete#")
     end
 
+    it "carries the link to the new subject when fog has renewed its identity, and asks for no passkey" do
+      Identity.create!(user: kim, issuer: issuer, subject: "person:OLD/KIM")
+      returns(identity(subject: "person:NEW/KIM", previous: [ "person:OLD/KIM" ]))
+      callback!
+      expect(response.location).to start_with("http://www.example.com/auth/complete#")
+      handoff!(fragment(response.location)["handoff"])
+      expect(json.dig("user", "id")).to eq(kim.id)
+      expect(kim.identities.pluck(:issuer, :subject)).to eq([ [ issuer, "person:NEW/KIM" ] ])
+
+      # /me now says so: how Clerk, holding a token of Kim's, finds Kim.
+      get "/api/v1/me", headers: bearer(json["token"])
+      expect(json.dig("user", "identities")).to eq([ { "issuer" => issuer, "subject" => "person:NEW/KIM" } ])
+    end
+
     it "takes a passkey proof only for the pending sign-in it was made for" do
       returns(identity)
       callback!
@@ -268,6 +283,17 @@ RSpec.describe "Sign in with fog", type: :request do
       returns(identity(role: "viewer"))
       callback!
       expect(kims_role).to eq(Role::Admin)
+    end
+
+    it "keeps fog's name and picture, every sign-in" do
+      picture = "https://fog.home.test/avatar/k3y?v=2"
+      returns(identity(name: "Kim Park", picture: picture))
+      callback!
+      expect(kim.reload).to have_attributes(name: "Kim Park", avatar_url: picture)
+
+      returns(identity(name: nil, picture: nil))
+      callback!
+      expect(kim.reload).to have_attributes(name: "Kim Park", avatar_url: nil)
     end
 
     it "lands the session in the household the person joined first" do

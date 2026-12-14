@@ -20,6 +20,11 @@ module CashTransactions
   #     searching "50% off" matches that literal text.
   #   start_date / end_date (aliases: from / to) — inclusive date window.
   #     The explicit names win over the aliases when both are sent.
+  #   amount_abs / amount_abs_min / amount_abs_max — on the ABSOLUTE value
+  #     of amount, since spend is stored negative and whoever is matching a
+  #     receipt for 245.00 shouldn't need to know that: exactly 245.00 to
+  #     the cent, or an inclusive range. Plain non-negative decimals;
+  #     anything else raises InvalidAmount, a 400.
   #
   # Callers that only honor a subset (cashflow scoping is account/tag/
   # category only — its date windows are computed per-metric, not from a
@@ -31,6 +36,13 @@ module CashTransactions
     # for the merchant detail pages' spend chart, which scopes the
     # spend_breakdown endpoint by merchant.
     SCOPE_KEYS = T.let([ :account_id, :tag_id, :exclude_tag_ids, :category_id, :merchant_id ].freeze, T::Array[Symbol])
+
+    # An amount param that is not a plain non-negative decimal.
+    class InvalidAmount < StandardError; end
+
+    # Digits with an optional fraction: no sign, exponent or separators.
+    # The column is numeric(18,2), so sixteen integer digits is all of it.
+    AMOUNT_FORMAT = /\A\d{1,16}(\.\d{1,10})?\z/
 
     sig { params(params: T.untyped).void }
     def initialize(params)
@@ -79,6 +91,13 @@ module CashTransactions
       scope = scope.where("transaction_date >= ?", from) if from
       scope = scope.where("transaction_date <= ?", to)   if to
 
+      exact = amount_bound(:amount_abs, only)
+      min   = amount_bound(:amount_abs_min, only)
+      max   = amount_bound(:amount_abs_max, only)
+      scope = scope.where("ABS(cash_transactions.amount) = ?", exact)  if exact
+      scope = scope.where("ABS(cash_transactions.amount) >= ?", min)   if min
+      scope = scope.where("ABS(cash_transactions.amount) <= ?", max)   if max
+
       scope
     end
 
@@ -93,6 +112,21 @@ module CashTransactions
         return Date.parse(@params[k].to_s) if @params[k].present?
       end
       nil
+    end
+
+    # An absolute-amount bound as an exact decimal (never a float: 245.10
+    # must equal the stored 245.10), or nil when the param is not sent.
+    sig { params(key: Symbol, only: T.nilable(T::Array[Symbol])).returns(T.nilable(BigDecimal)) }
+    def amount_bound(key, only)
+      return nil if only && !only.include?(key)
+
+      raw = @params[key]
+      return nil if raw.nil? || raw.to_s.strip.empty?
+
+      text = raw.to_s.strip
+      raise InvalidAmount, "#{key} must be a non-negative amount like 245.00" unless AMOUNT_FORMAT.match?(text)
+
+      BigDecimal(text)
     end
 
     # A category filter means the category's rollup — itself plus its direct

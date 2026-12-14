@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 import { HeaderActions } from "./HeaderActions";
 import type { PageAction } from "./PageActionsMenu";
+import { Hint } from "@/fog-ui/fog/hint";
 
 export type { PageAction };
 
@@ -28,7 +29,7 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, level = 2, subtitle, back, sticky = false, actions, children }: PageHeaderProps) {
   // z-30, not z-10: a sticky header is a stacking context, so everything
-  // HeaderActions opens (the notification panel, the household switcher) is
+  // HeaderActions opens (the page-actions menu) is
   // trapped inside it however high its own z-index goes. Page content puts its
   // own sticky chrome at z-20 — the transactions table's filter bar, bulk bar
   // and thead — which outranked a z-10 header and painted over those panels.
@@ -44,13 +45,15 @@ export function PageHeader({ title, level = 2, subtitle, back, sticky = false, a
     <div className={className}>
       <div className="flex min-w-0 items-center gap-3">
         {back && (
-          <Link
-            to={back.to}
-            aria-label={back.label ?? "Back"}
-            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <ArrowLeft size={16} />
-          </Link>
+          <Hint text={back.label ?? "Back"}>
+            <Link
+              to={back.to}
+              aria-label={back.label ?? "Back"}
+              className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <ArrowLeft size={16} />
+            </Link>
+          </Hint>
         )}
         <div className="min-w-0">
           {level === 1

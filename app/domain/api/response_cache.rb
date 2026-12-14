@@ -28,6 +28,12 @@ module Api
       String
     )
 
+    # How long the entries Api::ResponseCacheWarmer keeps filled live. The
+    # default five minutes meant nearly every visit to the dashboard found
+    # them expired and paid for the computation itself; a household write or
+    # a deploy still rotates the key at once, and the warmer refills it.
+    WARMED_EXPIRES_IN = T.let(1.hour, ActiveSupport::Duration)
+
     class << self
       extend T::Sig
 
@@ -59,6 +65,12 @@ module Api
         Rails.cache.fetch(key, expires_in: expires_in, race_condition_ttl: 10.seconds) do
           ActiveSupport::JSON.encode(block.call)
         end
+      end
+
+      # Whether `key` currently holds a payload.
+      sig { params(key: T::Array[T.untyped]).returns(T::Boolean) }
+      def cached?(key)
+        Rails.cache.exist?(key)
       end
 
       private

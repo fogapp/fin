@@ -15,6 +15,17 @@
 module AlphaVantage
   extend T::Sig
 
+  # Defined here (not in client.rb) so referencing AlphaVantage::RateLimitError
+  # — from a rescue clause, the scheduler or specs — never depends on Client
+  # having been autoloaded first.
+  class Error < StandardError; end
+  class RateLimitError < Error; end
+  class MissingKeyError < Error; end
+  # The symbol isn't one Alpha Vantage carries.
+  class NotFoundError < Error; end
+  # The endpoint needs a paid plan this key doesn't have.
+  class PremiumEndpointError < Error; end
+
   sig { returns(T.nilable(String)) }
   def self.api_key
     if Current.household

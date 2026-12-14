@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/PageState";
 import { cn } from "@/lib/utils";
@@ -309,7 +309,7 @@ function EditorForm({ catalog, workflow, prefill }: {
                       {subjects.map((s) => <option key={s} value={s}>{humanize(s)}</option>)}
                     </Select>
                     <Label>Match</Label>
-                    <Tabs
+                    <Segmented
                       size="sm"
                       value={monitorMatchAll ? "all" : "any"}
                       onChange={(v) => setMonitorMatchAll(v === "all")}

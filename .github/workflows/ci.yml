@@ -5,18 +5,43 @@ on:
   push:
     branches: [ main ]
 
+# CI runs on Gitea's act_runner, whose ubuntu-latest is a Debian image with no
+# Ruby, which ruby/setup-ruby refuses to provision. The Ruby jobs run in the
+# official ruby image instead (the production Dockerfile's base), so
+# .ruby-version and the image tag move together. That image has no Node, and
+# JavaScript actions (checkout, cache) run inside the job container, so Node is
+# installed first.
+env:
+  NODE_VERSION: 24.22.3
+  BUNDLE_PATH: /bundle
+  BUNDLE_FROZEN: "true"
+
 jobs:
   scan_ruby:
     runs-on: ubuntu-latest
+    container: ruby:4.0.9
 
     steps:
+      - name: Install Node for JavaScript actions
+        run: |
+          arch=$(dpkg --print-architecture | sed 's/amd64/x64/')
+          curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz" \
+            | tar -xJ -C /usr/local --strip-components=1
+          node --version
+
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+      - name: Cache gems
+        uses: actions/cache@v6
         with:
-          bundler-cache: true
+          path: /bundle
+          key: gems-${{ runner.os }}-${{ hashFiles('.ruby-version', 'Gemfile.lock') }}
+          restore-keys: |
+            gems-${{ runner.os }}-
+
+      - name: Install gems
+        run: bundle install --jobs 4
 
       - name: Scan for common Rails security vulnerabilities using static analysis
         run: bin/brakeman --no-pager
@@ -26,16 +51,30 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
+    container: ruby:4.0.9
     env:
       RUBOCOP_CACHE_ROOT: tmp/rubocop
     steps:
+      - name: Install Node for JavaScript actions
+        run: |
+          arch=$(dpkg --print-architecture | sed 's/amd64/x64/')
+          curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz" \
+            | tar -xJ -C /usr/local --strip-components=1
+          node --version
+
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
+      - name: Cache gems
+        uses: actions/cache@v6
         with:
-          bundler-cache: true
+          path: /bundle
+          key: gems-${{ runner.os }}-${{ hashFiles('.ruby-version', 'Gemfile.lock') }}
+          restore-keys: |
+            gems-${{ runner.os }}-
+
+      - name: Install gems
+        run: bundle install --jobs 4
 
       - name: Prepare RuboCop cache
         uses: actions/cache@v6
@@ -52,7 +91,10 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    container: ruby:4.0.9
 
+    # The job runs in a container on the service's network, so Postgres is
+    # reached by its service name rather than a port published on the host.
     services:
       postgres:
         image: postgres:18-alpine
@@ -60,8 +102,6 @@ jobs:
           POSTGRES_USER: fin
           POSTGRES_PASSWORD: fin
           POSTGRES_DB: fin_test
-        ports:
-          - 5432:5432
         options: >-
           --health-cmd "pg_isready -U fin"
           --health-interval 5s
@@ -70,38 +110,47 @@ jobs:
 
     env:
       RAILS_ENV: test
-      DATABASE_HOST: localhost
+      DATABASE_HOST: postgres
       DATABASE_PORT: 5432
       DATABASE_USER: fin
       DATABASE_PASSWORD: fin
       DATABASE_NAME_TEST: fin_test
 
     steps:
+      - name: Install Node for JavaScript actions
+        run: |
+          arch=$(dpkg --print-architecture | sed 's/amd64/x64/')
+          curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${arch}.tar.xz" \
+            | tar -xJ -C /usr/local --strip-components=1
+          node --version
+
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Set up Ruby
-        uses: ruby/setup-ruby@v1
-        with:
-          bundler-cache: true
-
       # The FogBackup specs shell out to pg_dump/pg_restore, which refuse a
-      # server newer than themselves; the runner ships 16, the service is 18.
-      - name: Install PostgreSQL 18 client
+      # server newer than themselves, and unpack fog-backup/1's zstd tars.
+      - name: Install PostgreSQL 18 client and zstd
+        env:
+          DEBIAN_FRONTEND: noninteractive
         run: |
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y --no-install-recommends postgresql-client-18
-          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends postgresql-common
+          /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          apt-get install -y -qq --no-install-recommends postgresql-client-18 zstd
+
+      - name: Cache gems
+        uses: actions/cache@v6
+        with:
+          path: /bundle
+          key: gems-${{ runner.os }}-${{ hashFiles('.ruby-version', 'Gemfile.lock') }}
+          restore-keys: |
+            gems-${{ runner.os }}-
+
+      - name: Install gems
+        run: bundle install --jobs 4
 
       # The static cache-control specs serve a digest-stamped bundle from
       # public/assets, which only exists after the SPA is built.
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
       - name: Build the SPA into public/
         working-directory: frontend
         run: |
@@ -146,9 +195,12 @@ jobs:
       - name: Check generated API types are current
         run: npm run check:api
 
+      # src/fog-ui is fog-ui's managed copy (bin/fog-ui-check forbids editing
+      # it, ESLint ignores it too); its popover/ring tokens are mapped onto
+      # Fin's by src/fog-ui.adapter.css, so the guard covers Fin's own UI only.
       - name: Design guard (no raw palette colors in UI)
         run: |
-          if grep -rnE '#[0-9a-fA-F]{3,6}|(bg|text|border|ring)-(blue|green|red|gray|slate|zinc|sky|emerald|amber|neutral|stone|orange|yellow|purple|violet|indigo|teal|cyan|pink|rose|lime|fuchsia)-[0-9]|ring-ring|bg-popover|text-popover|text-\[[0-9]+px\]' src --include='*.tsx' --include='*.ts' | grep -v 'charts/theme' | grep -v 'charts/SankeyChart' | grep -v '\.test\.'; then
+          if grep -rnE '#[0-9a-fA-F]{3,6}|(bg|text|border|ring)-(blue|green|red|gray|slate|zinc|sky|emerald|amber|neutral|stone|orange|yellow|purple|violet|indigo|teal|cyan|pink|rose|lime|fuchsia)-[0-9]|ring-ring|bg-popover|text-popover|text-\[[0-9]+px\]' src --include='*.tsx' --include='*.ts' --exclude-dir=fog-ui | grep -v 'charts/theme' | grep -v 'charts/SankeyChart' | grep -v '\.test\.'; then
             echo "::error::Hardcoded colors found; use semantic tokens (see frontend/DESIGN.md)"
             exit 1
           fi

@@ -7,5 +7,7 @@ Rails.application.config.filter_parameters += [
   :passw, :email, :secret, :token, :ticket, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
   # fog sign-in: the one-time handoff code, the sealed pending sign-in, and
   # the provider's authorization code on the callback.
-  :handoff, :pending, /\Acode\z/
+  :handoff, :pending, /\Acode\z/,
+  # A backup's encryption passphrase (Settings → Backup, the restore doors).
+  :passphrase
 ]

@@ -7,6 +7,7 @@ import { Drawer, DrawerContent, DrawerHeader } from "@/components/ui/drawer";
 import { formatCurrency, formatDate, moneyColor } from "@/lib/utils";
 import { api } from "@/api/client";
 import type { InvestmentTransaction } from "@/api/types";
+import { Hint } from "@/fog-ui/fog/hint";
 
 const POSITION_CATEGORIES = ["Purchase", "Sale"];
 
@@ -102,13 +103,15 @@ export function InvestmentTransactionDrawer({ tx, onClose, onReprocessed, onPrev
       <div className="flex h-full flex-col border-l bg-card">
         <div data-sidebar className="flex items-center justify-between border-b bg-card px-4 py-3 text-card-foreground">
           <p className="text-sm font-medium">{title}</p>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="rounded p-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <X size={15} />
-          </button>
+          <Hint text="Close">
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="rounded p-1 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <X size={15} />
+            </button>
+          </Hint>
         </div>
         {body}
       </div>

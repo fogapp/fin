@@ -63,7 +63,8 @@ module Reconciliation
             cost_usd:         price ? (delta.abs * price).round(4) : nil,
             description:      "Accepted custodian balance of #{observation.quantity.to_f} " \
                               "(ledger accounted for #{ledger_qty.to_f})",
-            source_row_hash:  "reconcile_accept:#{account.id}:#{security.id}:#{observation.as_of_date}:#{delta.round(8)}"
+            source_row_hash:  "reconcile_accept:#{account.id}:#{security.id}:#{observation.as_of_date}:#{delta.round(8)}",
+            origin:           LedgerOrigin::SYSTEM
           )
 
           Positions::Rebuild.call(account: account, security: security)

@@ -14,6 +14,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useConfirm } from "@/components/ui/confirm";
 import { ErrorState } from "@/components/PageState";
 import { formatDate } from "@/lib/utils";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
+import type { ApiToken } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
 
 export function ApiTokens() {
@@ -51,6 +53,73 @@ export function ApiTokens() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
+
+
+  const columns: Column<ApiToken>[] = [
+    {
+      key: "name",
+      header: "Name",
+      className: "pl-0 font-medium",
+      cell: (t) => t.name ?? <span className="text-muted-foreground italic">Unnamed</span>,
+    },
+    {
+      key: "scope",
+      header: "Scope",
+      // A read-only or filing token is one fog minted for another app, or one
+      // made from a console; the UI only makes full ones.
+      cell: (t) =>
+        t.scope === "read"
+          ? <Badge variant="outline" title="Can read Fin, not change it">Read-only</Badge>
+          : t.scope === "filing"
+            ? <Badge variant="outline" title="Can read Fin and attach links to transactions, nothing else">Read + links</Badge>
+            : <span className="text-muted-foreground">Full</span>,
+    },
+    {
+      key: "last_used",
+      header: "Last used",
+      cellClassName: "text-muted-foreground",
+      cell: (t) => (t.last_used_at ? formatDate(t.last_used_at) : "Never"),
+    },
+    {
+      key: "expires",
+      header: "Expires",
+      cellClassName: "text-muted-foreground",
+      cell: (t) =>
+        t.expires_at
+          ? <span className={new Date(t.expires_at) < new Date() ? "text-destructive" : ""}>{formatDate(t.expires_at)}</span>
+          : "Never",
+    },
+    {
+      key: "created",
+      header: "Created",
+      cellClassName: "text-muted-foreground",
+      cell: (t) => formatDate(t.created_at),
+    },
+    {
+      key: "actions",
+      header: "",
+      srHeader: "Actions",
+      align: "right",
+      className: "pr-0",
+      cell: (t) => (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Delete token"
+          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          onClick={async () => {
+            if (await confirm({
+              title: `Delete token${t.name ? ` "${t.name}"` : ""}?`,
+              confirmLabel: "Delete",
+              destructive: true,
+            })) deleteToken.mutate(t.id);
+          }}
+        >
+          <Trash2 size={13} />
+        </Button>
+      ),
+    },
+  ];
 
   return (
     <div className="space-y-4">
@@ -165,56 +234,13 @@ export function ApiTokens() {
             />
           )}
           {tokens.length > 0 && (
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-xs text-muted-foreground">
-                  <th className="pb-2 text-left font-medium">Name</th>
-                  <th className="pb-2 text-left font-medium">Scope</th>
-                  <th className="pb-2 text-left font-medium">Last used</th>
-                  <th className="pb-2 text-left font-medium">Expires</th>
-                  <th className="pb-2 text-left font-medium">Created</th>
-                  <th />
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {tokens.map((t) => (
-                  <tr key={t.id}>
-                    <td className="py-2.5 font-medium">{t.name ?? <span className="text-muted-foreground italic">Unnamed</span>}</td>
-                    <td className="py-2.5">
-                      {/* A read-only token is one fog minted for another app, or
-                          one made from a console; the UI only makes full ones. */}
-                      {t.scope === "read"
-                        ? <Badge variant="outline" title="Can read Fin, not change it">Read-only</Badge>
-                        : <span className="text-muted-foreground">Full</span>}
-                    </td>
-                    <td className="py-2.5 text-muted-foreground">{t.last_used_at ? formatDate(t.last_used_at) : "Never"}</td>
-                    <td className="py-2.5 text-muted-foreground">
-                      {t.expires_at
-                        ? <span className={new Date(t.expires_at) < new Date() ? "text-destructive" : ""}>{formatDate(t.expires_at)}</span>
-                        : "Never"}
-                    </td>
-                    <td className="py-2.5 text-muted-foreground">{formatDate(t.created_at)}</td>
-                    <td className="py-2.5 text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="Delete token"
-                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                        onClick={async () => {
-                          if (await confirm({
-                            title: `Delete token${t.name ? ` "${t.name}"` : ""}?`,
-                            confirmLabel: "Delete",
-                            destructive: true,
-                          })) deleteToken.mutate(t.id);
-                        }}
-                      >
-                        <Trash2 size={13} />
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable
+              caption="API tokens"
+              columns={columns}
+              rows={tokens}
+              rowKey={(t) => t.id}
+              inset={false}
+            />
           )}
         </CardContent>
       </Card>

@@ -166,7 +166,6 @@ export function DevicesSection() {
                       variant="ghost"
                       size="icon-sm"
                       onClick={() => startEdit(cred)}
-                      title="Rename"
                       aria-label="Rename"
                       className="text-muted-foreground hover:text-foreground"
                     >
@@ -177,7 +176,7 @@ export function DevicesSection() {
                       size="icon-sm"
                       onClick={() => remove.mutate(cred.id)}
                       disabled={remove.isPending || creds.length <= 1}
-                      title={creds.length <= 1 ? "Cannot remove your only passkey" : "Remove"}
+                      tooltip="Remove"
                       aria-label="Remove"
                       className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                     >

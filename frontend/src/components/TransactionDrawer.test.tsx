@@ -214,6 +214,42 @@ describe("TransactionDrawer: description web search", () => {
   });
 });
 
+describe("TransactionDrawer: links to other apps", () => {
+  const linked: CashTransaction = {
+    ...TX,
+    links: [
+      { id: "l1", app: "stamp", kind: "message", external_id: "msg-81", label: "Receipt from Whole Foods",
+        url: "https://stamp.home.example/messages/msg-81", source_app: "clerk", created_at: "2026-06-15T00:00:00Z" },
+    ],
+  };
+
+  it("shows the transaction's links as chips that open in a new tab", async () => {
+    renderDrawer(linked);
+
+    const link = await screen.findByRole("link", { name: /Receipt from Whole Foods/ });
+    expect(link).toHaveAttribute("href", "https://stamp.home.example/messages/msg-81");
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByText("stamp")).toBeInTheDocument();
+  });
+
+  it("lets a person remove a link", async () => {
+    apiMock.delete.mockResolvedValue(undefined as never);
+    renderDrawer(linked);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Remove link Receipt from Whole Foods" }));
+
+    expect(apiMock.delete).toHaveBeenCalledWith("/cash_transactions/tx1/links/l1");
+  });
+
+  it("shows no links section for a transaction without any", async () => {
+    renderDrawer();
+
+    expect(await screen.findByText("Description")).toBeInTheDocument();
+    expect(screen.queryByText("Links")).not.toBeInTheDocument();
+  });
+});
+
 describe("TransactionDrawer: similar transactions", () => {
   const SIMILAR = {
     transactions: [

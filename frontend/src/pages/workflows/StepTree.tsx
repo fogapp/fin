@@ -4,12 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { ConditionRows } from "./ConditionRows";
 import { ActionParamsForm } from "./ActionParamsForm";
 import { actionLabel, addStep, moveStep, newStep, removeStep, updateStep } from "./draftSteps";
 import type { DraftCondition, DraftStep } from "./draftSteps";
 import type { RegistryField, WorkflowStepKind } from "@/api/types";
+import { Hint } from "@/fog-ui/fog/hint";
 
 // ── Step tree builder ─────────────────────────────────────────────────────────
 // Nested branch cards / action rows / wait rows. All mutations are FUNCTIONAL
@@ -87,29 +88,35 @@ function StepNode({ step, siblings, index, ctx }: { step: DraftStep; siblings: D
 
   const controls = (
     <div className="flex shrink-0 items-center gap-0.5">
-      <button
-        aria-label="Move step up"
-        disabled={!canMoveUp}
-        onClick={() => ctx.mutate((root) => moveStep(root, step._key, -1))}
-        className={NODE_ICON_BUTTON}
-      >
-        <ArrowUp size={13} />
-      </button>
-      <button
-        aria-label="Move step down"
-        disabled={!canMoveDown}
-        onClick={() => ctx.mutate((root) => moveStep(root, step._key, 1))}
-        className={NODE_ICON_BUTTON}
-      >
-        <ArrowDown size={13} />
-      </button>
-      <button
-        aria-label="Remove step"
-        onClick={() => ctx.mutate((root) => removeStep(root, step._key))}
-        className="rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-      >
-        <Trash2 size={14} />
-      </button>
+      <Hint text="Move step up">
+        <button
+          aria-label="Move step up"
+          disabled={!canMoveUp}
+          onClick={() => ctx.mutate((root) => moveStep(root, step._key, -1))}
+          className={NODE_ICON_BUTTON}
+        >
+          <ArrowUp size={13} />
+        </button>
+      </Hint>
+      <Hint text="Move step down">
+        <button
+          aria-label="Move step down"
+          disabled={!canMoveDown}
+          onClick={() => ctx.mutate((root) => moveStep(root, step._key, 1))}
+          className={NODE_ICON_BUTTON}
+        >
+          <ArrowDown size={13} />
+        </button>
+      </Hint>
+      <Hint text="Remove step">
+        <button
+          aria-label="Remove step"
+          onClick={() => ctx.mutate((root) => removeStep(root, step._key))}
+          className="rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <Trash2 size={14} />
+        </button>
+      </Hint>
     </div>
   );
 
@@ -139,7 +146,7 @@ function BranchCard({ step, prev, ctx, controls }: { step: DraftStep; prev?: Dra
         </span>
 
         {!isElse && (
-          <Tabs
+          <Segmented
             size="sm"
             value={matchAll ? "all" : "any"}
             onChange={(v) => patchConfig({ match_all: v === "all" })}

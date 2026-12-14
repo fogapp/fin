@@ -74,4 +74,23 @@ RSpec.describe FogBackup::Restorer do
         .to raise_error(described_class::Error, /outside the artifact/)
     end
   end
+
+  # fog:release has no one to ask for a passphrase. An encrypted artifact
+  # armed by hand blocks boot with a message that says what it is, and the
+  # database is never touched.
+  it "refuses at boot an armed artifact that is still passphrase-encrypted" do
+    Dir.mktmpdir do |dir|
+      sealed = encrypt_fog_artifact(build_fog_artifact(dir), "a long household passphrase")
+      FogBackup::Staging.restore_root.mkpath
+      FileUtils.cp(sealed, FogBackup::Staging.pending_artifact)
+      FogBackup::Staging.arm!(confirm_identity: false, staged_by: "by hand")
+      restorer = described_class.new
+      expect(restorer).not_to receive(:restore_primary)
+
+      expect { restorer.call }.to raise_error(described_class::Error, /encrypted with a passphrase.*fin:backup:decrypt/m)
+      expect(FogBackup::Staging).to be_armed
+    ensure
+      FileUtils.rm_rf(FogBackup::Staging.root)
+    end
+  end
 end

@@ -34,27 +34,34 @@ module InvestmentLots
       # Total shares sold per account. ABS(SUM(quantity)), not SUM(ABS):
       # sale-correction rows (positive quantity in a Sale category) net out
       # instead of consuming extra lots — the canonical form per
-      # Positions::CostBasisCalculator.
+      # Positions::CostBasisCalculator. Both sides are in the instrument's
+      # current share units (Positions::SplitAdjustment), as the positions
+      # the lots stand in for are: a lot of 10 shares bought before a 4:1
+      # split is 40 shares today, and a post-split sale of 20 consumes half.
+      splits = Positions::SplitAdjustment.splits_by_security([ security_id ])[security_id]
       sales_by_account = ::InvestmentTransaction
         .joins(:transaction_type)
         .where(security_id: security_id)
         .where(transaction_types: { category: Positions::Rebuild::OUTBOUND_CATEGORIES })
-        .group(:account_id)
+        .group(:account_id, :trade_date)
         .sum(:quantity)
+        .each_with_object(Hash.new(BigDecimal("0"))) do |((account_id, date), qty), h|
+          h[account_id] += qty.to_d * Positions::SplitAdjustment.factor(splits, date)
+        end
         .transform_values { |v| v.to_f.abs }
 
       result = []
 
       purchases_by_account.each do |account_id, purchases|
         sold_qty  = sales_by_account[account_id].to_f
-        total_bought = purchases.sum { |t| t.quantity.to_f.abs }
+        total_bought = purchases.sum { |t| current_units(t, splits) }
 
         # If sold >= bought, the excess sales came from pre-import holdings.
         # Don't apply FIFO reduction — treat all imported purchases as surviving lots.
         remaining_to_consume = sold_qty >= total_bought ? 0.0 : sold_qty
 
         purchases.each do |txn|
-          bought_qty = txn.quantity.to_f.abs
+          bought_qty = current_units(txn, splits)
           next if bought_qty <= 0
 
           if remaining_to_consume >= bought_qty
@@ -108,6 +115,12 @@ module InvestmentLots
       end
 
       result
+    end
+
+    # A purchase's quantity in the instrument's current share units.
+    sig { params(txn: ::InvestmentTransaction, splits: T.nilable(Positions::SplitAdjustment::Splits)).returns(Float) }
+    def current_units(txn, splits)
+      (txn.quantity.to_d.abs * Positions::SplitAdjustment.factor(splits, txn.trade_date)).to_f
     end
   end
 end

@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { LineChart } from "@/components/charts";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { formatCurrency } from "@/lib/utils";
 import { PERIODS, cutoffFor, type Period, type PriceData } from "@/lib/pricePeriods";
 
@@ -16,15 +16,12 @@ function formatXTick(dateStr: string, period: Period): string {
   return month;
 }
 
-function defaultYFormatter(v: number): string {
-  return v >= 1000 ? `${(v / 1000).toFixed(0)}k` : `${v.toFixed(0)}`;
-}
-
 interface Props {
   data: PriceData;
   period: Period;
   onPeriodChange: (p: Period) => void;
-  /** Override Y-axis tick labels. Default: plain number (e.g. "25k"). */
+  /** Override Y-axis tick labels. Default: compact currency, as precise as
+   *  the fitted axis's tick step needs ("$182.5", "$1.24M"). */
   yFormatter?: (v: number) => string;
   /** Override tooltip value display. Default: formatCurrency. */
   valueFormatter?: (v: number) => string;
@@ -34,7 +31,7 @@ interface Props {
 
 export function SecurityPriceChart({
   data, period, onPeriodChange,
-  yFormatter = defaultYFormatter,
+  yFormatter,
   valueFormatter = formatCurrency,
   toolbarLeft,
 }: Props) {
@@ -54,6 +51,7 @@ export function SecurityPriceChart({
         xKey="date"
         height={230}
         area
+        yDomain="fit"
         yFormat={yFormatter}
         valueFormat={valueFormatter}
         xTickFormat={(v) => formatXTick(v, period)}
@@ -63,7 +61,7 @@ export function SecurityPriceChart({
 
       <div className="mt-2 flex items-center justify-between gap-2">
         <div>{toolbarLeft}</div>
-        <Tabs
+        <Segmented
           size="sm"
           value={period}
           onChange={onPeriodChange}

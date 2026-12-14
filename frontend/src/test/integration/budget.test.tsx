@@ -444,7 +444,7 @@ describe("Budget: year view", () => {
     renderApp({ initialPath: "/budget", initialToken: "tok" });
     await screen.findByRole("heading", { name: "Budget" });
 
-    fireEvent.click(within(screen.getByRole("group", { name: "Budget view" })).getByText("Year"));
+    fireEvent.mouseDown(within(screen.getByRole("tablist", { name: "Budget view" })).getByRole("tab", { name: "Year" }), { button: 0, ctrlKey: false });
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith(`/budget/calendar?year=${THIS_YEAR}`);

@@ -15,7 +15,11 @@ Two-part app: a **Rails API** backend and a **React SPA** frontend that talks to
   - JSON API under `app/controllers/api/v1/**`; `spa_controller.rb` serves the built SPA.
   - API documented with rswag/Swagger at `/api-docs`.
   - Auth: passkeys / WebAuthn, optional OpenID Connect sign-in ("Sign in with fog"), and
-    bearer API tokens (`app/controllers/concerns/api_token_authentication.rb`). MCP server at `/mcp`.
+    bearer API tokens (`app/controllers/concerns/api_token_authentication.rb`). A token's scope is
+    `full`, `read`, or `filing` (read, plus attaching links to transactions), enforced there and
+    nowhere else. MCP server at `/mcp`: read-only tools in `app/domain/mcp/tools`
+    (`list_accounts`, `search_transactions`, `get_net_worth`, `get_cashflow`, `get_budget`,
+    `get_dashboard`), each wrapping the renderer its REST endpoint uses.
   - Integrations: Plaid (banks, cards, brokerages); Tiingo, Alpha Vantage, CoinMarketCap and
     CoinGecko (market data); Coinbase and Alchemy (crypto); RentCast (property values); Office
     (spreadsheets). Credentials are stored per household, encrypted with Active Record Encryption.
@@ -29,7 +33,21 @@ Two-part app: a **Rails API** backend and a **React SPA** frontend that talks to
 
 ## Key patterns
 
-- **Idempotent imports** via `source_row_hash` (re-importing a file never duplicates rows).
+- **Idempotent ingestion** — every feed deduplicates on its own key in `source_row_hash` (unique per
+  ledger), and no feed relies on that key alone:
+  - *Files* (`Importers::RowImport`): the row hash, then the row's content against what the account
+    holds (by count, so two identical purchases stay two and a reshaped export adds nothing), then
+    coverage — a file stays out of the dates a bank connection supplies for the same account.
+  - *Plaid*: the transaction id; investment rows also by `Plaid::InvestmentFingerprint`, because
+    some institutions re-issue ids. An account takes one bank connection only (`PlaidAccount`, unique
+    index).
+  - *Coinbase*: the transaction id, and only the leg in the traded asset's wallet (a trade is listed
+    in each wallet it touches).
+  - *On-chain*: `network:uniqueId:direction`.
+  - Each row records its `origin` (`LedgerOrigin`). `Audits::DuplicateTransactions` runs nightly and
+    raises an issue when an account holds the same transaction ingested on separate occasions.
+  A new ingestion path sets `origin` and gets a spec for "run it twice" and for "the provider's key
+  changed".
 - **Importer dispatcher** — `app/services/importers/dispatcher.rb` routes CSVs to
   format-specific importers (`broker_csv`, `checking_csv`, `credit_card_csv`, `holdings_csv`,
   `spreadsheet_csv`), which share the `RowImport` scaffolding.
@@ -40,9 +58,24 @@ Two-part app: a **Rails API** backend and a **React SPA** frontend that talks to
   cycle detection, dry-run preview, undo, and an audit log. `merchant_rule` is separate and
   narrower — a description regex → merchant mapping that importers and Plaid sync apply
   (`Merchants::RuleMatcher`).
+- **Market data sync** — `MarketData::Scheduler` runs hourly (`MarketPriceSyncJob`) and only
+  fetches instruments that are *due* (`MarketData::Calendar` refresh points), in
+  `MarketData::Universe` order (benchmarks, watched, held by position size), so a repeat run is
+  free. `MarketData::QuoteSync` polls batched spot quotes into `instrument_quotes`. Every provider
+  call is counted in `MarketData::Quota`; a 429 blocks that provider until its window passes, and
+  background sweeps leave a reserve for interactive calls. A provider "no such symbol" answer
+  counts toward disabling the `instrument_data_link`.
 - **Where logic lives** — business logic is in `app/services/**` (one directory per subsystem) and
   `app/jobs/**`, not in controllers. `app/domain/**` holds the API response renderers
   (`Api::Render::*`), the response cache, and the MCP tools.
+- **Other apps on fog** — `fog.yaml` offers `finance` (a `read` token) and `filing` (a `filing`
+  token), both minted with a household admin's consent by `FogIntegrations`. An app that files
+  paperwork finds a payment with the transaction list's filters (`CashTransactions::Filter`,
+  including `amount_abs*` on the absolute amount), follows new and changed rows through the
+  change feed (`GET /api/v1/cash_transactions/changes`, `CashTransactions::ChangeFeed`, ordered by
+  `(updated_at, id)`), and attaches `transaction_link` rows (`TransactionLinks::Add` / `Remove`,
+  `/api/v1/cash_transactions/:id/links`). A link touches its transaction so the feed carries it.
+  Every transaction row carries `link`, `posted` and `links`. See ACCESS.md.
 - **Households** — every household-owned model includes `HouseholdScoped`; the API token sets
   `Current.household`, so queries are scoped without a household parameter.
 - **Job queues** — `config/queue.yml` lists every queue explicitly. A job on a queue not listed

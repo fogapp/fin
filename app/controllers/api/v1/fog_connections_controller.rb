@@ -21,7 +21,7 @@ module Api
       end
 
       # POST /api/v1/fog_connections/:ticket/approve — mint the app's
-      # read-only token in the caller's name; the browser then goes back to
+      # token, with the offer's scope, in the caller's name; the browser then goes back to
       # fog with the answer.
       sig { void }
       def approve
@@ -39,7 +39,7 @@ module Api
       private
 
       def require_admin!
-        require_household_admin!("Only a household admin can let an app read Fin.")
+        require_household_admin!("Only a household admin can connect an app to Fin.")
       end
 
       sig { params(integration: FogIntegration).returns(T::Hash[Symbol, T.untyped]) }
@@ -47,7 +47,7 @@ module Api
         offer = FogIntegrations.offer_of(integration)
         {
           consumer:   integration.consumer,
-          offer:      { id: offer.id, title: offer.title, blurb: offer.blurb },
+          offer:      { id: offer.id, title: offer.title, blurb: offer.blurb, scope: offer.scope.serialize },
           state:      integration.shown_state,
           expires_at: integration.expires_at.iso8601
         }

@@ -87,6 +87,50 @@ describe("/register → restore from a backup", () => {
     expect(screen.getByText(/open the sign-in link you created for this address/)).toBeInTheDocument();
   });
 
+  // A backup downloaded with a passphrase starts with the envelope's magic;
+  // the door asks for the passphrase before uploading anything.
+  it("asks for the passphrase of an encrypted backup and sends it with the upload", async () => {
+    apiMock.upload.mockResolvedValue({ restarting: true } as never);
+    renderApp({ initialPath: "/register" });
+    fireEvent.click(await screen.findByRole("button", { name: /Restore from a backup instead/ }));
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, new File([ "FINBKENC\u0001rest" ], "fin.fogpack.tar.enc"));
+
+    const field = await screen.findByLabelText("Backup passphrase");
+    expect(screen.getByRole("button", { name: "Restore from backup" })).toBeDisabled();
+    fireEvent.change(field, { target: { value: "a long household passphrase" } });
+    fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }));
+
+    expect(await screen.findByRole("heading", { name: "Restoring…" })).toBeInTheDocument();
+    expect(apiMock.upload.mock.calls[0][1].get("passphrase")).toBe("a long household passphrase");
+  });
+
+  it("doesn't ask a plain backup for a passphrase, nor send one", async () => {
+    apiMock.upload.mockResolvedValue({ restarting: true } as never);
+    await openRestore();
+
+    expect(screen.queryByLabelText("Backup passphrase")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }));
+
+    expect(await screen.findByRole("heading", { name: "Restoring…" })).toBeInTheDocument();
+    expect(apiMock.upload.mock.calls[0][1].get("passphrase")).toBeNull();
+  });
+
+  it("says so when the passphrase is wrong and lets it be entered again", async () => {
+    apiMock.upload
+      .mockRejectedValueOnce(new Error("This backup is encrypted with a passphrase. Enter the passphrase to restore it."))
+      .mockRejectedValueOnce(new Error("That passphrase doesn't open this backup"));
+    await openRestore();
+
+    fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }));
+    const field = await screen.findByLabelText("Backup passphrase");
+    fireEvent.change(field, { target: { value: "not the passphrase" } });
+    fireEvent.click(screen.getByRole("button", { name: "Restore from backup" }));
+
+    expect(await screen.findByText("That passphrase doesn't open this backup")).toBeInTheDocument();
+    expect(screen.getByLabelText("Backup passphrase")).toBeInTheDocument();
+  });
+
   it("shows any other preflight refusal as the server worded it", async () => {
     apiMock.upload.mockRejectedValue(new Error("AR_ENCRYPTION_PRIMARY_KEY differs from the one the artifact was written with"));
     await openRestore();

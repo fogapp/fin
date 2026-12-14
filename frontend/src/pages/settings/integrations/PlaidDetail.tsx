@@ -144,7 +144,7 @@ export function PlaidDetail({ onEditCredentials }: { onEditCredentials: () => vo
                   size="icon-sm"
                   className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                   aria-label={`Disconnect ${item.institution_name}`}
-                  title="Disconnect"
+                  tooltip="Disconnect"
                   onClick={async () => {
                     if (await confirm({
                       title: `Disconnect ${item.institution_name}?`,

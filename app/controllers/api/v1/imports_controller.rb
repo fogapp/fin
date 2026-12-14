@@ -16,6 +16,7 @@ module Api
           source_filename: file.original_filename,
           broker_name:     broker&.name,
           target_account:  account,
+          preset:          preset_param,
           status:          :pending
         )
         import.file.attach(file)
@@ -33,12 +34,22 @@ module Api
         raise ActionController::BadRequest, "file is required" if file.blank?
 
         account = params[:account_id].present? ? Account.find(params[:account_id]) : nil
-        render json: Importers::Preview.new(csv: file.read, account: account).call
+        render json: Importers::Preview.new(csv: file.read, account: account, preset: preset_param).call
       end
 
       # The spreadsheet layout, for the modal's "how to format your sheet".
       def spreadsheet_format
         render json: Importers::SpreadsheetFormat.describe
+      end
+
+      private
+
+      # A broker preset key (Importers::Presets) the person chose, or nil to
+      # detect — "auto" is the dialog's word for that. An unknown key is
+      # kept, so the import fails saying so rather than silently detecting.
+      def preset_param
+        key = params[:preset].presence
+        key == "auto" ? nil : key
       end
     end
   end

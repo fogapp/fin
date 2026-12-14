@@ -156,8 +156,8 @@ describe("Subscriptions page", () => {
     renderApp({ initialPath: "/subscriptions", initialToken: "tok" });
     await screen.findByRole("heading", { name: "Subscriptions" });
 
-    const toggle = screen.getByRole("group", { name: "Upcoming view" });
-    fireEvent.click(within(toggle).getByText("Calendar"));
+    const toggle = screen.getByRole("tablist", { name: "Upcoming view" });
+    fireEvent.mouseDown(within(toggle).getByRole("tab", { name: "Calendar" }), { button: 0, ctrlKey: false });
 
     // The calendar fetches the current month and shows both history and misses.
     const monthKey = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`;

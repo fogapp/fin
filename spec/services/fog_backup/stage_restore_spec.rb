@@ -66,4 +66,38 @@ RSpec.describe FogBackup::StageRestore do
     expect(FogBackup::Staging.pending_marker).not_to exist
     expect(FogBackup::Staging.pending_artifact).not_to exist
   end
+
+  describe "a passphrase-encrypted artifact (real preflight)" do
+    let(:passphrase) { "a long household passphrase" }
+
+    around { |example| Dir.mktmpdir { |dir| @dir = dir; example.run } }
+
+    def place(path)
+      FogBackup::Staging.restore_root.mkpath
+      FileUtils.cp(path, FogBackup::Staging.pending_artifact)
+    end
+
+    it "decrypts one already staged in place, then arms" do
+      plain = build_fog_artifact(@dir)
+      place(encrypt_fog_artifact(plain, passphrase))
+
+      result = described_class.call(upload: nil, staged: true, confirm: false, staged_by: "fog-api", passphrase: passphrase)
+
+      expect(result.errors).to eq([])
+      expect(FogBackup::Staging).to be_armed
+      expect(FogBackup::Staging.pending_artifact.binread).to eq(plain.binread)
+    end
+
+    it "disarms an armed restore rather than leave it pointing at a file it can't read" do
+      FogBackup::Staging.arm!(confirm_identity: false, staged_by: "earlier")
+      place(encrypt_fog_artifact(build_fog_artifact(@dir), passphrase))
+
+      result = described_class.call(upload: nil, staged: true, confirm: false, staged_by: "fog-api", passphrase: "wrong passphrase!")
+
+      expect(result.passphrase_required).to be(true)
+      expect(FogBackup::Staging).not_to be_armed
+      expect(FogBackup::Staging.pending_artifact).not_to exist
+      expect(FogBackup::Staging.decrypted_artifact).not_to exist
+    end
+  end
 end

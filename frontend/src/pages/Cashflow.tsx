@@ -5,7 +5,7 @@ import { useHashParam } from "@/hooks/useHashParam";
 import { cn } from "@/lib/utils";
 import { usePageTimeframe } from "@/hooks/useTimeframeButtons";
 import type { CashflowScopeState } from "./cashflow/ScopeFilter";
-import { SectionRailNav } from "@/components/layout/SectionRailNav";
+import { SectionRail } from "@/components/layout/SectionRail";
 import { ErrorState } from "@/components/PageState";
 import { Skeleton } from "@/components/ui/skeleton";
 import { SpendingSection } from "./cashflow/SpendingSection";
@@ -13,6 +13,7 @@ import { IncomeSection } from "./cashflow/IncomeSection";
 import { MoneyFlowSection } from "./cashflow/MoneyFlowSection";
 import { TransfersSection } from "./cashflow/TransfersSection";
 import { ActivitySection } from "./cashflow/ActivitySection";
+import { FeesSection } from "./cashflow/FeesSection";
 import { Budget } from "./Budget";
 import { Subscriptions } from "./Subscriptions";
 
@@ -24,6 +25,7 @@ const SECTIONS = [
   { id: "transfers",     label: "Transfers" },
   { id: "budget",        label: "Budget" },
   { id: "subscriptions", label: "Subscriptions" },
+  { id: "fees",          label: "Fees" },
 ];
 
 const SCOPE_KEY = "cashflow-scope";
@@ -71,6 +73,8 @@ export function Cashflow() {
     content = <MoneyFlowSection timeframe={timeframe} scope={scope} onScopeChange={setScope} />;
   } else if (active === "transfers") {
     content = <TransfersSection />;
+  } else if (active === "fees") {
+    content = <FeesSection timeframe={timeframe} />;
   } else if (isLoading) {
     content = <LoadingState />;
   } else if (error || !data) {
@@ -86,16 +90,12 @@ export function Cashflow() {
   }
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      {/* Sub-nav — sidebar on desktop, horizontal tabs on mobile */}
-      <SectionRailNav title="Cashflow" sections={SECTIONS} active={active} onSelect={setSection} />
-
-      {/* Content — the page-scoped timeframe control renders inside the
-          visible section's primary chart card header */}
-      <div className="flex-1 overflow-y-auto pb-16 md:pb-0">
-        {content}
-      </div>
-    </div>
+    // Section tabs — a rail on desktop, a strip on mobile. The page-scoped
+    // timeframe control renders inside the visible section's primary chart
+    // card header.
+    <SectionRail title="Cashflow" sections={SECTIONS} active={active} onSelect={setSection} panelClassName="overflow-y-auto pb-16 md:pb-0">
+      {content}
+    </SectionRail>
   );
 }
 

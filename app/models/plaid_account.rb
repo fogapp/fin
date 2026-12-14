@@ -9,6 +9,9 @@ class PlaidAccount < ApplicationRecord
 
   validates :plaid_account_id, presence: true, uniqueness: true
   validates :name, presence: true
+  # An account takes transactions from one bank connection only: two would
+  # deliver every transaction twice, under ids that never match.
+  validates :account_id, uniqueness: { allow_nil: true, message: "is already fed by another bank connection" }
 
   # Plaid investment subtypes whose value lives entirely in holdings — Plaid
   # reports balances.current = 0 at the account level for these.
@@ -34,9 +37,44 @@ class PlaidAccount < ApplicationRecord
     mask.present? ? "#{name} (•••#{mask})" : name
   end
 
-  sig { returns(Account) }
+  # The same bank account, already linked through another connection to the
+  # same institution: a second login that shares a joint account, or the
+  # institution connected twice. Matched on what Plaid reports for both —
+  # last four digits and account kind.
+  sig { returns(T.nilable(PlaidAccount)) }
+  def twin
+    institution = T.must(plaid_item).institution_id
+    return nil if mask.blank? || institution.blank?
+
+    PlaidAccount
+      .joins(:plaid_item)
+      .where(plaid_items: { institution_id: institution })
+      .where.not(plaid_item_id: plaid_item_id)
+      .where(mask: mask, account_type: account_type, account_subtype: account_subtype)
+      .where.not(account_id: nil)
+      .first
+  end
+
+  # Links this Plaid account to a ledger account, creating one if need be.
+  # Returns nil, leaving it unlinked (so the sync ignores it), when another
+  # connection already feeds the same bank account.
+  sig { returns(T.nilable(Account)) }
   def link_to_new_account!
     return T.must(account) if linked?
+
+    if (other = twin)
+      Issue.raise_once!(
+        key:      "plaid_twin_account:#{plaid_account_id}",
+        title:    "#{display_name} is already connected",
+        body:     "#{T.must(plaid_item).institution_name} reported #{display_name} on a new connection, but " \
+                  "“#{T.must(other.account).name}” already receives that account's transactions from an earlier one. " \
+                  "It was left unlinked so nothing is counted twice. If the earlier connection is the one to drop, " \
+                  "remove it and link this account in its place.",
+        severity: Severity::Warning,
+        source:   "plaid"
+      )
+      return nil
+    end
 
     broker = T.must(household).brokers.find_or_create_by!(
       name: T.must(plaid_item).institution_name.presence || "Unknown"

@@ -12,7 +12,7 @@ import { useRef } from "react";
 import { Download } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/fog-ui/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { downloadChartPng } from "@/lib/chartExport";
 
@@ -56,7 +56,6 @@ export function ChartCard({ title, subtitle, control, stats, children, className
                 variant="ghost"
                 size="icon-sm"
                 className="text-muted-foreground hover:text-foreground"
-                title="Download chart"
                 aria-label="Download chart"
               >
                 <Download size={13} />

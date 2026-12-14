@@ -17,8 +17,10 @@ import type { RecurringSeries } from "@/api/types";
 import { OccurrenceDots } from "./subscriptions/OccurrenceDots";
 import { ChargeCalendar } from "./subscriptions/ChargeCalendar";
 import { SeriesDrawer } from "./subscriptions/SeriesDrawer";
-import { SegmentedToggle } from "@/components/charts";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/fog-ui/ui/tabs";
+import { SEGMENT_TAB, SEGMENT_TAB_LIST } from "@/components/ui/pill";
 import { invalidate, keys } from "@/api/keys";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
 
 // ── Subscriptions ─────────────────────────────────────────────────────────────
 // The subscription lifecycle page (docs/subscriptions-redesign.md §8):
@@ -29,6 +31,45 @@ import { invalidate, keys } from "@/api/keys";
 //   4. Inactive — lapsed series (stopped charging) awaiting end/restore.
 // Suggestions come from Recurring::Detector; accepted series are kept
 // current by Recurring::Matcher, never re-derived.
+
+const SERIES_COLUMNS: Column<RecurringSeries>[] = [
+  {
+    key: "name",
+    header: "Name",
+    cell: (s) => (
+      <div className="flex items-center gap-2">
+        <span className="font-medium">{s.name}</span>
+        {s.at_risk && (
+          <Badge variant="outline" className="border-warning/40 text-warning">missed payment</Badge>
+        )}
+        {s.price_changed_recently && (
+          <Badge variant="outline" className="border-warning/40 text-warning">price change</Badge>
+        )}
+      </div>
+    ),
+  },
+  {
+    key: "amount",
+    header: "Amount",
+    numeric: true,
+    cell: (s) => <>{s.kind === "bill" ? "~" : ""}{formatCurrency(s.average_amount)}</>,
+  },
+  { key: "monthly", header: "/ Month", numeric: true, cellClassName: "text-muted-foreground", cell: (s) => formatCurrency(s.monthly_equivalent) },
+  {
+    key: "last",
+    header: "Last Charge",
+    align: "right",
+    cellClassName: "whitespace-nowrap text-muted-foreground",
+    cell: (s) => (s.last_charge_date ? formatDate(s.last_charge_date) : "—"),
+  },
+  {
+    key: "next",
+    header: "Next Expected",
+    align: "right",
+    cellClassName: "whitespace-nowrap text-muted-foreground",
+    cell: (s) => (s.next_expected_date ? formatDate(s.next_expected_date) : "—"),
+  },
+];
 
 const CADENCE_BUCKETS = ["Monthly", "Weekly", "Biweekly", "Quarterly", "Annual", "Other"] as const;
 
@@ -134,39 +175,42 @@ export function Subscriptions() {
         )}
 
         <section aria-label="Upcoming charges">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              {upcomingView === "strip" ? "Next 14 Days" : "Charge Calendar"}
-            </p>
-            <SegmentedToggle
-              label="Upcoming view"
-              options={[{ value: "strip", label: "Next 14 days" }, { value: "calendar", label: "Calendar" }]}
-              value={upcomingView}
-              onChange={setUpcomingView}
-            />
-          </div>
-          {upcomingView === "calendar" ? (
-            <ChargeCalendar onSelectSeries={setSelectedId} />
-          ) : upcoming.length > 0 ? (
-            <div className="flex gap-3 overflow-x-auto pb-1">
-              {upcoming.map((u) => (
-                <button
-                  key={u.occurrence_id}
-                  type="button"
-                  onClick={() => setSelectedId(u.series_id)}
-                  className="min-w-36 shrink-0 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  <p className="text-xs text-muted-foreground">{formatDate(u.expected_date)}</p>
-                  <p className="mt-1 truncate text-sm font-medium">{u.name}</p>
-                  <p className="text-sm tabular-nums text-muted-foreground">
-                    {u.expected_amount != null ? formatCurrency(u.expected_amount) : "—"}
-                  </p>
-                </button>
-              ))}
+          <Tabs value={upcomingView} onValueChange={(v) => setUpcomingView(v as typeof upcomingView)} className="block">
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {upcomingView === "strip" ? "Next 14 Days" : "Charge Calendar"}
+              </p>
+              <TabsList variant="line" aria-label="Upcoming view" className={SEGMENT_TAB_LIST}>
+                <TabsTrigger value="strip" className={SEGMENT_TAB}>Next 14 days</TabsTrigger>
+                <TabsTrigger value="calendar" className={SEGMENT_TAB}>Calendar</TabsTrigger>
+              </TabsList>
             </div>
-          ) : (
-            <p className="text-xs text-muted-foreground">No expected charges in the next 14 days.</p>
-          )}
+            <TabsContent value="calendar">
+              <ChargeCalendar onSelectSeries={setSelectedId} />
+            </TabsContent>
+            <TabsContent value="strip">
+              {upcoming.length > 0 ? (
+                <div className="flex gap-3 overflow-x-auto pb-1">
+                  {upcoming.map((u) => (
+                    <button
+                      key={u.occurrence_id}
+                      type="button"
+                      onClick={() => setSelectedId(u.series_id)}
+                      className="min-w-36 shrink-0 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <p className="text-xs text-muted-foreground">{formatDate(u.expected_date)}</p>
+                      <p className="mt-1 truncate text-sm font-medium">{u.name}</p>
+                      <p className="text-sm tabular-nums text-muted-foreground">
+                        {u.expected_amount != null ? formatCurrency(u.expected_amount) : "—"}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">No expected charges in the next 14 days.</p>
+              )}
+            </TabsContent>
+          </Tabs>
         </section>
 
         {buckets.map(({ bucket, items }) => (
@@ -174,50 +218,15 @@ export function Subscriptions() {
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{bucket}</p>
             <Card>
               <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[560px] text-sm">
-                    <thead>
-                      <tr className="border-b text-xs text-muted-foreground">
-                        <th className="px-4 py-2.5 text-left font-medium">Name</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Amount</th>
-                        <th className="px-4 py-2.5 text-right font-medium">/ Month</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Last Charge</th>
-                        <th className="px-4 py-2.5 text-right font-medium">Next Expected</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y">
-                      {items.map((s) => (
-                        <tr
-                          key={s.id}
-                          onClick={() => setSelectedId(s.id)}
-                          className="cursor-pointer transition-colors hover:bg-muted/40"
-                        >
-                          <td className="px-4 py-2.5">
-                            <div className="flex items-center gap-2">
-                              <span className="font-medium">{s.name}</span>
-                              {s.at_risk && (
-                                <Badge variant="outline" className="border-warning/40 text-warning">missed payment</Badge>
-                              )}
-                              {s.price_changed_recently && (
-                                <Badge variant="outline" className="border-warning/40 text-warning">price change</Badge>
-                              )}
-                            </div>
-                          </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums">
-                            {s.kind === "bill" ? "~" : ""}{formatCurrency(s.average_amount)}
-                          </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">{formatCurrency(s.monthly_equivalent)}</td>
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap text-muted-foreground">
-                            {s.last_charge_date ? formatDate(s.last_charge_date) : "—"}
-                          </td>
-                          <td className="px-4 py-2.5 text-right whitespace-nowrap text-muted-foreground">
-                            {s.next_expected_date ? formatDate(s.next_expected_date) : "—"}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <DataTable
+                  caption={`${bucket} subscriptions`}
+                  columns={SERIES_COLUMNS}
+                  rows={items}
+                  rowKey={(s) => s.id}
+                  onRowClick={(s) => setSelectedId(s.id)}
+                  activeRowKey={selectedId}
+                  tableClassName="min-w-[560px]"
+                />
               </CardContent>
             </Card>
           </section>

@@ -1,7 +1,10 @@
-import { Suspense, useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Suspense, useEffect, useState, type CSSProperties } from "react";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
-import { MobileNav } from "./MobileNav";
+import { FinMark } from "@/components/FinMark";
+import { SidebarMobileBar } from "@/fog-ui/fog/sidebar";
+import { SidebarInset, SidebarProvider } from "@/fog-ui/ui/sidebar";
+import { HintProvider } from "@/fog-ui/fog/hint";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CommandPalette } from "@/components/CommandPalette";
@@ -47,34 +50,46 @@ export function AppShell() {
     return () => window.clearTimeout(id);
   }, []);
 
-  // The household switcher + notification bell + search icon live inside
-  // each page's own header bar (HeaderActions) rather than a dedicated
-  // shell strip; they reach this state via SearchPaletteContext.
+  // Search, the household switcher, the bell and the account menu live in
+  // the sidebar; the sidebar reaches the search palette through
+  // SearchPaletteContext.
   return (
     <SearchPaletteContext.Provider value={{ openSearch: () => setSearchOpen(true) }}>
-      <div className="flex h-screen overflow-hidden bg-background">
+      <SidebarProvider
+        defaultOpen={startsOpen()}
+        style={{ "--sidebar-width": "14rem" } as CSSProperties}
+        className="h-svh overflow-hidden bg-background"
+      >
         <Sidebar />
-        <main className="flex flex-1 flex-col overflow-x-hidden pb-16 md:pb-0">
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {/* Pages are route-split (React.lazy in App.tsx); the shell stays
-                painted while a page chunk loads. Route transitions keep the
-                old page visible, so this fallback only shows on first load.
-                The route-level boundary keeps the shell alive when a page (or
-                its chunk load, post-deploy) throws, and is keyed by pathname
-                so navigating away resets it. */}
-            <ErrorBoundary key={location.pathname}>
-              <Suspense fallback={<PageChunkFallback />}>
-                <Outlet />
-              </Suspense>
-            </ErrorBoundary>
-          </div>
-        </main>
-        <MobileNav />
+        {/* The sidebar's provider opens its own tooltips at once; the pages'
+            hints keep the app's delay (main.tsx), so they get a provider of
+            their own inside it. */}
+        <HintProvider>
+          <SidebarInset className="min-w-0 overflow-x-hidden">
+            <SidebarMobileBar mark={<FinMark className="size-6" />} name="Fin" link={<NavLink to="/" />} />
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {/* Pages are route-split (React.lazy in App.tsx); the shell stays
+                  painted while a page chunk loads. Route transitions keep the
+                  old page visible, so this fallback only shows on first load.
+                  The route-level boundary keeps the shell alive when a page (or
+                  its chunk load, post-deploy) throws, and is keyed by pathname
+                  so navigating away resets it. */}
+              <ErrorBoundary key={location.pathname}>
+                <Suspense fallback={<PageChunkFallback />}>
+                  <Outlet />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
+          </SidebarInset>
+        </HintProvider>
         <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
-      </div>
+      </SidebarProvider>
     </SearchPaletteContext.Provider>
   );
 }
+
+/** fog-ui's sidebar remembers whether it was collapsed in this cookie. */
+const startsOpen = () => !document.cookie.split("; ").includes("sidebar_state=false");
 
 function PageChunkFallback() {
   return (

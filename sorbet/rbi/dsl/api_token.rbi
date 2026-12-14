@@ -566,6 +566,51 @@ class ApiToken
   end
 
   module GeneratedAttributeMethods
+    sig { returns(T.nilable(::String)) }
+    def app; end
+
+    sig { params(value: T.nilable(::String)).returns(T.nilable(::String)) }
+    def app=(value); end
+
+    sig { returns(T::Boolean) }
+    def app?; end
+
+    sig { returns(T.nilable(::String)) }
+    def app_before_last_save; end
+
+    sig { returns(T.untyped) }
+    def app_before_type_cast; end
+
+    sig { returns(T::Boolean) }
+    def app_came_from_user?; end
+
+    sig { returns(T.nilable([T.nilable(::String), T.nilable(::String)])) }
+    def app_change; end
+
+    sig { returns(T.nilable([T.nilable(::String), T.nilable(::String)])) }
+    def app_change_to_be_saved; end
+
+    sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
+    def app_changed?(from: T.unsafe(nil), to: T.unsafe(nil)); end
+
+    sig { returns(T.nilable(::String)) }
+    def app_in_database; end
+
+    sig { returns(T.nilable([T.nilable(::String), T.nilable(::String)])) }
+    def app_previous_change; end
+
+    sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
+    def app_previously_changed?(from: T.unsafe(nil), to: T.unsafe(nil)); end
+
+    sig { returns(T.nilable(::String)) }
+    def app_previously_was; end
+
+    sig { returns(T.nilable(::String)) }
+    def app_was; end
+
+    sig { void }
+    def app_will_change!; end
+
     sig { returns(::ActiveSupport::TimeWithZone) }
     def created_at; end
 
@@ -1017,6 +1062,9 @@ class ApiToken
     def oidc_sid_will_change!; end
 
     sig { void }
+    def restore_app!; end
+
+    sig { void }
     def restore_created_at!; end
 
     sig { void }
@@ -1060,6 +1108,12 @@ class ApiToken
 
     sig { void }
     def restore_user_id!; end
+
+    sig { returns(T.nilable([T.nilable(::String), T.nilable(::String)])) }
+    def saved_change_to_app; end
+
+    sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
+    def saved_change_to_app?(from: T.unsafe(nil), to: T.unsafe(nil)); end
 
     sig { returns(T.nilable([::ActiveSupport::TimeWithZone, ::ActiveSupport::TimeWithZone])) }
     def saved_change_to_created_at; end
@@ -1375,6 +1429,9 @@ class ApiToken
 
     sig { void }
     def user_id_will_change!; end
+
+    sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
+    def will_save_change_to_app?(from: T.unsafe(nil), to: T.unsafe(nil)); end
 
     sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
     def will_save_change_to_created_at?(from: T.unsafe(nil), to: T.unsafe(nil)); end

@@ -7,6 +7,7 @@ import { StatRibbon } from "@/components/StatRibbon";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ChartLabel, LineChart, BarChart } from "@/components/charts";
 import { cn, formatCurrency, moneyColor } from "@/lib/utils";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
 
 const TXN_FILTER_KEY = "txn_filters:/transactions";
 
@@ -79,36 +80,34 @@ export function ActivitySection() {
 
         <div>
           <ChartLabel>Daily Breakdown</ChartLabel>
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-xs text-muted-foreground">
-                <th className="py-2 text-left font-medium">Date</th>
-                <th className="py-2 text-right font-medium">Income</th>
-                <th className="py-2 text-right font-medium">Spend</th>
-                <th className="py-2 text-right font-medium">Net</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {[...days].reverse().filter(d => d.spend > 0 || d.income > 0).map((d) => {
-                const dayNet = d.income - d.spend;
-                return (
-                  <tr key={d.date} className="text-sm">
-                    <td className="py-2.5">
-                      <button onClick={() => goToDate(d.date)}
-                        className="rounded text-primary hover:underline tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                        {d.date}
-                      </button>
-                    </td>
-                    <td className="py-2.5 text-right tabular-nums">{d.income > 0 ? formatCurrency(d.income) : <span className="opacity-30">—</span>}</td>
-                    <td className="py-2.5 text-right tabular-nums">{d.spend > 0 ? formatCurrency(d.spend) : <span className="opacity-30">—</span>}</td>
-                    <td className={cn("py-2.5 text-right tabular-nums font-medium", moneyColor(dayNet))}>
-                      {dayNet >= 0 ? "+" : ""}{formatCurrency(dayNet)}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <DataTable
+            caption="Daily breakdown"
+            columns={[
+              {
+                key: "date",
+                header: "Date",
+                cell: (d) => (
+                  <button onClick={() => goToDate(d.date)}
+                    className="rounded text-primary hover:underline tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    {d.date}
+                  </button>
+                ),
+              },
+              { key: "income", header: "Income", numeric: true, cell: (d) => (d.income > 0 ? formatCurrency(d.income) : <span className="opacity-30">—</span>) },
+              { key: "spend", header: "Spend", numeric: true, cell: (d) => (d.spend > 0 ? formatCurrency(d.spend) : <span className="opacity-30">—</span>) },
+              {
+                key: "net",
+                header: "Net",
+                numeric: true,
+                cellClassName: (d) => cn("font-medium", moneyColor(d.income - d.spend)),
+                cell: (d) => `${d.income - d.spend >= 0 ? "+" : ""}${formatCurrency(d.income - d.spend)}`,
+              },
+            ] satisfies Column<(typeof days)[number]>[]}
+            rows={[...days].reverse().filter((d) => d.spend > 0 || d.income > 0)}
+            rowKey={(d) => d.date}
+            empty="No spending or income in the past 30 days."
+            inset={false}
+          />
         </div>
       </div>
     </div>

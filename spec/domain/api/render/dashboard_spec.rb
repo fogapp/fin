@@ -9,7 +9,7 @@ RSpec.describe Api::Render::Dashboard do
     it "returns all expected top-level keys" do
       result = renderer.index
       expect(result.keys).to match_array(%i[
-        stats portfolio_chart allocation income_series monthly_spend
+        stats allocation income_series monthly_spend
         activity_chart compact_stats recent_transactions
       ])
     end
@@ -91,8 +91,8 @@ RSpec.describe Api::Render::Dashboard do
       Candle.create!(security: security, date: day, close: 100, adjusted_close: 50,
                      currency: "USD", source: "alpha_vantage")
 
-      all_chart    = renderer.index[:portfolio_chart]
-      broker_chart = renderer(broker_id: broker.id).index[:portfolio_chart]
+      all_chart    = renderer.portfolio_chart[:series]
+      broker_chart = renderer(broker_id: broker.id).portfolio_chart[:series]
 
       # Adjusted close (a later 2:1 split), not the raw 100.
       expect(all_chart[day.to_s]).to eq(1000.0)
@@ -100,9 +100,29 @@ RSpec.describe Api::Render::Dashboard do
       expect(all_chart).to eq(Valuation::PortfolioSeries.call(from: day, to: Date.current))
     end
 
-    it "returns empty portfolio_chart when no snapshots exist" do
-      result = renderer.index
-      expect(result[:portfolio_chart]).to eq({})
+    it "returns an empty portfolio chart when no snapshots exist" do
+      expect(renderer.portfolio_chart).to eq(series: {})
+    end
+
+    it "ends the portfolio chart at the newest snapshot and starts it no more than a year back" do
+      account  = create(:account)
+      security = create(:security, ticker: "VTI")
+      purchase = create(:transaction_type, :purchase)
+      create(:investment_transaction, account: account, security: security, transaction_type: purchase,
+             quantity: 10, cost_usd: 1000, trade_date: Date.current - 2.years)
+      create(:position_snapshot, account: account, security: security, as_of_date: Date.current - 2, quantity: 10)
+      Candle.create!(security: security, date: Date.current - 2.years, close: 100, adjusted_close: 100,
+                     currency: "USD", source: "alpha_vantage")
+      Candle.create!(security: security, date: Date.current - 30, close: 120, adjusted_close: 120,
+                     currency: "USD", source: "alpha_vantage")
+
+      chart = renderer.portfolio_chart[:series]
+
+      expect(chart.keys.first).to eq((Date.current - 1.year).to_s)
+      expect(chart.keys.last).to eq((Date.current - 2).to_s)
+      expect(chart).to eq(
+        Valuation::PortfolioSeries.call(from: Date.current - 1.year, to: Date.current - 2)
+      )
     end
 
     it "builds activity_chart with bucket names (colors are a client concern)" do

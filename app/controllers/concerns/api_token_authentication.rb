@@ -25,10 +25,12 @@ module ApiTokenAuthentication
     return render_unauthorized("Invalid token") if @api_token.nil?
     return render_unauthorized("Token expired") if @api_token.expired?
     return render_read_only_token if @api_token.read_only? && !read_only_request?
+    return render_filing_token if @api_token.filing? && !read_only_request? && !filing_request?
 
     Current.api_token = @api_token
     Current.user      = @api_token.user
     Current.household = @api_token.household
+    Current.request_origin = request.base_url
 
     @api_token.touch_last_used!
   end
@@ -45,12 +47,26 @@ module ApiTokenAuthentication
     request.get? || request.head?
   end
 
+  # Whether this request is the one kind of write a filing-scoped token may
+  # make: attaching a link to a transaction, or removing one. False
+  # everywhere except the controller that does exactly that
+  # (Api::V1::TransactionLinksController), which then holds a filing token
+  # to its own app's links.
+  def filing_request?
+    false
+  end
+
   def render_unauthorized(message = "Unauthorized")
     render json: { error: message }, status: :unauthorized
   end
 
   def render_read_only_token
     message = "This token can only read Fin, not change it."
+    render json: { error: message, errors: [ message ] }, status: :forbidden
+  end
+
+  def render_filing_token
+    message = "This token can only read Fin and attach links to transactions, not change anything else."
     render json: { error: message, errors: [ message ] }, status: :forbidden
   end
 end

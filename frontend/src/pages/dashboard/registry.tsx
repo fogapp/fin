@@ -7,7 +7,9 @@
 import type { WidgetProps } from "./shell";
 import { CryptoWidget, DebtWidget, EquityVestingWidget, NetWorthWidget, RealEstateWidget } from "./widgets/wealth";
 import { CashflowNowWidget, MonthlySpendWidget, OutliersWidget, TopCategoriesWidget } from "./widgets/spending";
-import { BudgetPaceWidget, SubscriptionsWidget, UpcomingBillsWidget } from "./widgets/planning";
+import {
+  BudgetPaceWidget, FiProgressWidget, SavingsGoalsWidget, SubscriptionsWidget, UpcomingBillsWidget,
+} from "./widgets/planning";
 import {
   AllocationWidget, MarketPulseWidget, MonthlyIncomeWidget, PerformanceWidget, PortfolioValueWidget,
 } from "./widgets/investing";
@@ -125,6 +127,20 @@ export const WIDGETS: WidgetDef[] = [
     description: "Active subscription count and monthly cost",
     category: "Planning",
     Component: SubscriptionsWidget,
+  },
+  {
+    id: "fi_progress",
+    title: "FI Progress",
+    description: "Progress toward the FIRE number and the projected FI year",
+    category: "Planning",
+    Component: FiProgressWidget,
+  },
+  {
+    id: "savings_goals",
+    title: "Savings Goals",
+    description: "Each goal's progress toward its target",
+    category: "Planning",
+    Component: SavingsGoalsWidget,
   },
   // ── Investing ───────────────────────────────────────────────────────────────
   {

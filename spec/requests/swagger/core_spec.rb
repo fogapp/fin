@@ -302,6 +302,8 @@ RSpec.describe "Core", type: :request do
       parameter name: :artifact, in: :formData, type: :file, required: true, description: "fog-backup artifact"
       parameter name: :confirm_identity, in: :formData, type: :boolean, required: false,
                 description: "Accept an artifact produced by a different instance"
+      parameter name: :passphrase, in: :formData, type: :string, required: false,
+                description: "Opens an artifact downloaded with a passphrase; ignored for a plain one"
 
       # Only a brand-new instance (no users) may restore through setup.
       before { User.delete_all }

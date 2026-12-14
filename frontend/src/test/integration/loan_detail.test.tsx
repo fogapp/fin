@@ -246,7 +246,7 @@ describe("LoanDetail: linked payments", () => {
     renderApp({ initialPath: "/loans/loan-1", initialToken: "tok" });
     await screen.findByText("Linked Payments");
 
-    fireEvent.click(screen.getByRole("button", { name: "Link payment" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Link payment" }));
 
     // Candidate list is fetched lazily once the picker opens
     expect(await screen.findByText("ROCKET MTG PAYMENT JUN")).toBeInTheDocument();

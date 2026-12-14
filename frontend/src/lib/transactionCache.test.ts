@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import {
+  removeLinkFromCaches,
   updateTransactionInCaches,
   invalidateTransactionAggregates,
   refreshTransactionsAfterWorkflowApply,
@@ -20,6 +21,45 @@ function tx(overrides: Partial<CashTransaction>): CashTransaction {
     ...overrides,
   } as CashTransaction;
 }
+
+describe("removeLinkFromCaches", () => {
+  const link = (id: string) => ({
+    id, app: "stamp", kind: null, external_id: null, label: id, url: "https://stamp.example/m", source_app: null,
+    created_at: "2026-11-12T00:00:00Z",
+  });
+
+  it("drops the link from the row in flat lists, previews and the detail entry, and nothing else", () => {
+    const qc = new QueryClient();
+    const a = tx({ id: "t1", links: [link("l1"), link("l2")] });
+    const b = tx({ id: "t2", links: [link("l1")] });
+    const untouched = [b];
+
+    qc.setQueryData(["cash_transactions", {}], [a, b]);
+    qc.setQueryData(["cash_transactions", "match_preview", []], { transactions: [a], total: 1 });
+    qc.setQueryData(["cash_transactions", "t1"], a);
+    qc.setQueryData(["cash_transactions", "account", "x"], untouched);
+    qc.setQueryData(["cash_transactions", "similar", "t1"], { transactions: [], total: 0, total_amount: 0 });
+
+    removeLinkFromCaches(qc, "t1", "l1");
+
+    const after = { ...a, links: [link("l2")] };
+    expect(qc.getQueryData(["cash_transactions", {}])).toEqual([after, b]);
+    expect(qc.getQueryData(["cash_transactions", "match_preview", []])).toEqual({ transactions: [after], total: 1 });
+    expect(qc.getQueryData(["cash_transactions", "t1"])).toEqual(after);
+    // Same reference: a list the row is not in is not rewritten.
+    expect(qc.getQueryData(["cash_transactions", "account", "x"])).toBe(untouched);
+  });
+
+  it("leaves rows without a links array alone", () => {
+    const qc = new QueryClient();
+    const old = [tx({ id: "t1" })];
+    qc.setQueryData(["cash_transactions", {}], old);
+
+    removeLinkFromCaches(qc, "t1", "l1");
+
+    expect(qc.getQueryData(["cash_transactions", {}])).toBe(old);
+  });
+});
 
 describe("updateTransactionInCaches", () => {
   it("replaces the row by id in flat lists, paged lists, previews and the detail entry", () => {

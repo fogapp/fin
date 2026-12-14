@@ -34,8 +34,12 @@ module OpenapiSchemas
       # ── Identity & sessions ────────────────────────────────────────────────
       SessionUser: {
         type: :object,
-        properties: { id: UUID, email: { type: :string }, name: NULLABLE_STRING },
-        required: %w[id email name]
+        properties: {
+          id: UUID, email: { type: :string }, name: NULLABLE_STRING,
+          # fog's address for their picture (signin-contract › Profile); null draws initials.
+          avatar_url: NULLABLE_STRING
+        },
+        required: %w[id email name avatar_url]
       },
       # Returned by passkey register/login/device-invite finish, household
       # switch and household delete — the bearer token for the new session.
@@ -55,7 +59,18 @@ module OpenapiSchemas
       Me: {
         type: :object,
         properties: {
-          user: { "$ref" => "#/components/schemas/SessionUser" },
+          user: {
+            allOf: [ { "$ref" => "#/components/schemas/SessionUser" }, {
+              type: :object,
+              properties: {
+                identities: {
+                  type: :array, description: "The sign-ins linked to this account: the OpenID provider and the person's subject there (fog's person address)",
+                  items: { type: :object, properties: { issuer: { type: :string }, subject: { type: :string } }, required: %w[issuer subject] }
+                }
+              },
+              required: %w[identities]
+            } ]
+          },
           household: {
             type: :object,
             properties: {
@@ -164,11 +179,14 @@ module OpenapiSchemas
       FogConnection: {
         type: :object,
         properties: {
-          consumer: { type: :string, description: "The fog app that would read Fin" },
+          consumer: { type: :string, description: "The fog app that would be connected" },
           offer: {
             type: :object,
-            properties: { id: { type: :string }, title: { type: :string }, blurb: { type: :string } },
-            required: %w[id title blurb]
+            properties: {
+              id: { type: :string }, title: { type: :string }, blurb: { type: :string },
+              scope: { type: :string, enum: %w[read filing], description: "The scope of the token approving would mint" }
+            },
+            required: %w[id title blurb scope]
           },
           state: {
             type: :string, enum: %w[pending approved declined claimed expired],
@@ -221,6 +239,9 @@ module OpenapiSchemas
         properties: {
           restarting: { type: :boolean },
           errors:     { type: :array, items: { type: :string } },
+          # The artifact is passphrase-encrypted and the passphrase was
+          # missing or wrong; resend it with `passphrase`.
+          passphrase_required: { type: :boolean },
           preflight:  { "$ref" => "#/components/schemas/RestorePreflight" }
         }
       },
@@ -280,8 +301,21 @@ module OpenapiSchemas
       },
       BackupDownload: {
         type: :object,
-        properties: { url: { type: :string }, expires_at: TIMESTAMP },
-        required: %w[url expires_at]
+        properties: {
+          url:        { type: :string },
+          expires_at: TIMESTAMP,
+          encrypted:  { type: :boolean, description: "The URL serves a passphrase-encrypted copy (fin-backup-enc/1)" }
+        },
+        required: %w[url expires_at encrypted]
+      },
+      BackupDownloadRequest: {
+        type: :object,
+        properties: {
+          passphrase: {
+            type: :string, minLength: 12,
+            description: "Encrypt the download with this passphrase. Omit for the plain artifact. Never stored."
+          }
+        }
       },
       BackupKeys: {
         type: :object,

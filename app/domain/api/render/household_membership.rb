@@ -23,7 +23,9 @@ module Api
           user: {
             id:    membership.user.id,
             email: membership.user.email,
-            name:  membership.user.name
+            name:  membership.user.name,
+            # The same user block as a session's (SessionUser).
+            avatar_url: membership.user&.avatar_url
           }
         }
       end

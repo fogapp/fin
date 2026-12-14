@@ -49,7 +49,7 @@ function installDefaultApiStubs() {
         compact_stats: { spend: 0, income: 0, cc_count: 0, cc_avg: 0,
                          spend_change: 0, income_change: 0,
                          cc_count_change: 0, cc_avg_change: 0 },
-        portfolio_chart: {}, allocation: {}, monthly_spend: {}, income_series: {},
+        allocation: {}, monthly_spend: {}, income_series: {},
       } as never;
     }
     if (path.startsWith("/cash_transactions")) return [] as never;
@@ -270,17 +270,53 @@ describe("auth flow: token persistence", () => {
     expect(getToken()).toBe("preloaded-token");
   });
 
-  it("an unauthenticated user hitting a protected URL is bounced to Landing", () => {
-    renderApp({ initialPath: "/transactions" });
-    // Routes table maps "*" → "/" when isAuthenticated is false.
-    expect(screen.getByText(/A quiet place for your money/)).toBeInTheDocument();
+  it("an unauthenticated user hitting a protected URL is asked to sign in, and comes back to it", async () => {
+    apiMock.get.mockResolvedValue({ setup_required: false, signin: { enabled: true, fog_only: false } } as never);
+    const originalLocation = window.location;
+    const assignMock = vi.fn();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { ...originalLocation, assign: assignMock },
+    });
+
+    try {
+      renderApp({ initialPath: "/transactions/42?view=splits" });
+      // The signed-out "*" route sends the deep link to /login?return_to=…
+      expect(await screen.findByText(/Welcome back/)).toBeInTheDocument();
+      await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with fog" }));
+      expect(assignMock).toHaveBeenCalledWith("/auth/oidc/start?return_to=%2Ftransactions%2F42%3Fview%3Dsplits");
+    } finally {
+      Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+    }
+  });
+
+  it("a passkey sign-in from /login?return_to= lands on that page", async () => {
+    apiMock.post.mockImplementation(async (path: string) => {
+      if (path === "/auth/passkey/login/begin") {
+        return { options: { challenge: "c" }, challenge_token: "ct" } as never;
+      }
+      if (path === "/auth/passkey/login/finish") {
+        return {
+          token: "session-token", user: { id: "u1", email: "x", name: null },
+          household: { id: "h1", name: "X", role: null },
+        } as never;
+      }
+      return undefined as never;
+    });
+    startAuthMock.mockResolvedValue({ id: "cred" } as never);
+
+    renderApp({ initialPath: "/login?return_to=%2Faccounts" });
+    await userEvent.setup().click(screen.getByRole("button", { name: /Sign in with passkey/i }));
+
+    await waitFor(() => expect(getToken()).toBe("session-token"));
+    expect(await screen.findByRole("heading", { name: /Accounts/i })).toBeInTheDocument();
   });
 });
 
 // ── 4. Expired token → 401 → global handler clears token + routes to login ───
 
 describe("auth flow: global 401 handler (F1 regression)", () => {
-  it("clears the token and redirects to /login when any query returns 401", async () => {
+  it("clears the token and redirects to /login, remembering the page, when any query returns 401", async () => {
     apiMock.get.mockImplementation(async (path: string) => {
       if (path.startsWith("/dashboard")) throw new Error("unauthorized");
       return [] as never;
@@ -292,7 +328,7 @@ describe("auth flow: global 401 handler (F1 regression)", () => {
     const assignMock = vi.fn();
     Object.defineProperty(window, "location", {
       configurable: true,
-      value: { ...originalLocation, pathname: "/", assign: assignMock },
+      value: { ...originalLocation, pathname: "/cashflow", search: "?month=2026-11", hash: "", assign: assignMock },
     });
 
     try {
@@ -300,7 +336,7 @@ describe("auth flow: global 401 handler (F1 regression)", () => {
 
       await waitFor(() => {
         expect(getToken()).toBeNull();
-        expect(assignMock).toHaveBeenCalledWith("/login");
+        expect(assignMock).toHaveBeenCalledWith("/login?return_to=%2Fcashflow%3Fmonth%3D2026-11");
       });
     } finally {
       Object.defineProperty(window, "location", {
@@ -319,9 +355,8 @@ describe("auth flow: logout", () => {
 
     // Wait for the Settings page to be authenticated-mounted
     await waitFor(() => expect(getToken()).toBe("preloaded-token"));
-
-    // Sign out lives in the avatar dropdown in the page header
-    await userEvent.setup().click(await screen.findByRole("button", { name: /Account menu/i }));
+    // Sign out lives in the account menu in the sidebar's dock
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^Account:/ }));
     fireEvent.click(await screen.findByRole("menuitem", { name: /Sign out/i }));
 
     await waitFor(() => expect(getToken()).toBeNull());

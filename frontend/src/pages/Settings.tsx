@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { SectionRailNav } from "@/components/layout/SectionRailNav";
+import { SectionRail } from "@/components/layout/SectionRail";
 import { useHashParam } from "@/hooks/useHashParam";
 import { queries } from "@/api/queries";
 import { HouseholdSection } from "@/pages/settings/HouseholdSection";
@@ -20,7 +19,7 @@ import { MarketSettings } from "@/pages/settings/MarketSettingsSection";
 import { WorkflowSettings } from "@/pages/settings/WorkflowSettingsSection";
 import { About } from "@/pages/settings/AboutSection";
 
-const TOPICS: { id: string; label: string; href?: string }[] = [
+const TOPICS: { id: string; label: string }[] = [
   { id: "appearance",     label: "Appearance" },
   { id: "transactions",   label: "Transactions" },
   { id: "timeframes",     label: "Timeframes" },
@@ -34,14 +33,16 @@ const TOPICS: { id: string; label: string; href?: string }[] = [
   { id: "tokens",         label: "API Tokens" },
   { id: "backup",         label: "Backup" },
   { id: "issues",         label: "Issues" },
-  // Full pages rather than inline sections — these rows link out.
-  { id: "stats",          label: "Stats", href: "/stats" },
-  { id: "activity",       label: "Activity", href: "/activity" },
   { id: "about",          label: "About" },
 ];
 
+// Full pages rather than inline sections: links under the tabs.
+const LINKS = [
+  { label: "Stats",    to: "/stats" },
+  { label: "Activity", to: "/activity" },
+];
+
 export function Settings() {
-  const navigate = useNavigate();
   const [rawTopic, setTopic] = useHashParam("topic");
   const activeTopic = rawTopic ?? TOPICS[0].id;
   const { data: issues = [] } = useQuery(queries.issues());
@@ -51,27 +52,21 @@ export function Settings() {
     id: t.id,
     label: t.label,
     count: t.id === "issues" ? issueCount : undefined,
-    external: Boolean(t.href),
   }));
 
   return (
-    <div className="flex h-full flex-col md:flex-row">
-      <SectionRailNav
-        title="Settings"
-        sections={sections}
-        active={activeTopic}
-        onSelect={(id) => {
-          const topic = TOPICS.find((t) => t.id === id);
-          if (topic?.href) navigate(topic.href);
-          else setTopic(id);
-        }}
-      />
-
-      {/* Content */}
+    <SectionRail
+      title="Settings"
+      sections={sections}
+      links={LINKS}
+      active={activeTopic}
+      onSelect={setTopic}
+      panelClassName={activeTopic === "integrations" ? "flex overflow-hidden" : "overflow-y-auto"}
+    >
       {activeTopic === "integrations" ? (
         <Integrations />
       ) : (
-        <div className="flex-1 overflow-y-auto">
+        <>
           <div className="hidden md:block">
             <PageHeader
               level={1}
@@ -93,8 +88,8 @@ export function Settings() {
             {activeTopic === "issues"         && <IssuesSection />}
             {activeTopic === "about"          && <About />}
           </div>
-        </div>
+        </>
       )}
-    </div>
+    </SectionRail>
   );
 }

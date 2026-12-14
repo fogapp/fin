@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { screen, fireEvent } from "@testing-library/react";
 import { renderWithRouter } from "@/test/queryClient";
 
-// Stub the drawer (it has its own tests) and FilterBar to keep this focused.
+// Stub the drawer (it has its own tests) to keep this focused.
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
 vi.mock("./InvestmentTransactionDrawer", () => ({
   InvestmentTransactionDrawer: ({ tx }: { tx: { id: string } }) => <div data-testid={`drawer-${tx.id}`} />,
@@ -78,5 +78,27 @@ describe("InvestmentTransactionTable", () => {
     );
     fireEvent.click(screen.getByText("TSLA"));
     expect(screen.getByTestId("drawer-t1")).toBeInTheDocument();
+  });
+
+  it("leaves the page's arrow keys alone while no drawer is open", () => {
+    renderWithRouter(<InvestmentTransactionTable transactions={[makeTx({ id: "t1" }), makeTx({ id: "t2" })]} />);
+    const down = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+    document.body.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(false);
+  });
+
+  it("walks the rows with the arrow keys once one has focus", () => {
+    renderWithRouter(
+      <InvestmentTransactionTable transactions={[
+        makeTx({ id: "t1", trade_date: "2026-01-20", security_ticker: "AAPL" }),
+        makeTx({ id: "t2", trade_date: "2026-01-10", security_ticker: "MSFT" }),
+      ]} />,
+    );
+    const first = screen.getByText("AAPL").closest("tr")!;
+    first.focus();
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(document.activeElement).toBe(screen.getByText("MSFT").closest("tr"));
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" });
+    expect(screen.getByTestId("drawer-t2")).toBeInTheDocument();
   });
 });

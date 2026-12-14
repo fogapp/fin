@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { queries } from "@/api/queries";
 import { api } from "@/api/client";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { SettingsSection, SettingsSubsection } from "@/pages/settings/SettingsSection";
 import type { WorkflowLogLevel } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
@@ -47,7 +47,7 @@ export function WorkflowSettings() {
       description="How much workflow run history is kept. Lower levels keep run lists and activity feeds focused on runs that actually did something."
     >
       <SettingsSubsection label="Log level">
-        <Tabs
+        <Segmented
           size="sm"
           value={level}
           onChange={(v) => {

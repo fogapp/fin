@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, Pencil, Sparkles } from "lucide-react";
@@ -14,7 +14,8 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/toast";
-import { SegmentedToggle } from "@/components/charts";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/fog-ui/ui/tabs";
+import { SEGMENT_TAB, SEGMENT_TAB_LIST } from "@/components/ui/pill";
 import { currentMonth, shiftMonth } from "./budget/budgetMonth";
 import { monthLabel } from "@/lib/monthLabel";
 import { BudgetCalendarView } from "./budget/BudgetCalendarView";
@@ -117,12 +118,10 @@ export function Budget() {
 
   const header = (
     <PageHeader title="Budget" level={1} sticky>
-      <SegmentedToggle
-        label="Budget view"
-        options={[{ value: "month", label: "Month" }, { value: "calendar", label: "Year" }]}
-        value={view}
-        onChange={(v) => setView(v === "month" ? null : v)}
-      />
+      <TabsList variant="line" aria-label="Budget view" className={SEGMENT_TAB_LIST}>
+        <TabsTrigger value="month" className={SEGMENT_TAB}>Month</TabsTrigger>
+        <TabsTrigger value="calendar" className={SEGMENT_TAB}>Year</TabsTrigger>
+      </TabsList>
       {view === "month" && monthNav}
       {showEditToggle && (
         editing ? (
@@ -137,35 +136,34 @@ export function Budget() {
     </PageHeader>
   );
 
+  // Month and Year are tabs: the strip sits in the header, and everything
+  // under it is the chosen view's panel.
+  const page = (panel: ReactNode, after?: ReactNode) => (
+    <Tabs value={view} onValueChange={(v) => setView(v === "month" ? null : v)} className="gap-0">
+      {header}
+      <TabsContent value={view}>{panel}</TabsContent>
+      {after}
+    </Tabs>
+  );
+
   if (view === "calendar") {
-    return (
-      <div className="flex flex-col">
-        {header}
-        <div className="p-6 pb-16">
-          <BudgetCalendarView onSelectMonth={(m) => { setMonth(m); setView(null); }} />
-        </div>
-      </div>
+    return page(
+      <div className="p-6 pb-16">
+        <BudgetCalendarView onSelectMonth={(m) => { setMonth(m); setView(null); }} />
+      </div>,
     );
   }
 
   if (isLoading) {
-    return (
-      <div className="flex flex-col">
-        {header}
-        <div className="space-y-4 p-6">
-          <Skeleton className="h-28 rounded-xl" />
-          <Skeleton className="h-64 rounded-xl" />
-        </div>
-      </div>
+    return page(
+      <div className="space-y-4 p-6">
+        <Skeleton className="h-28 rounded-xl" />
+        <Skeleton className="h-64 rounded-xl" />
+      </div>,
     );
   }
   if (error || !data) {
-    return (
-      <div className="flex flex-col">
-        {header}
-        <ErrorState title="Failed to load budget" onRetry={() => refetch()} />
-      </div>
-    );
+    return page(<ErrorState title="Failed to load budget" onRetry={() => refetch()} />);
   }
 
   let content;
@@ -204,22 +202,18 @@ export function Budget() {
     );
   }
 
-  return (
-    <div className="flex flex-col">
-      {header}
-      <div className={cn("space-y-4 p-6 pb-16", isPlaceholderData && "opacity-50 transition-opacity")}>
-        {content}
-      </div>
-
-      <BudgetLineDrawer
-        line={drawerLine}
-        month={month}
-        paceElapsed={data.pace.current ? data.pace.percent_elapsed : null}
-        onClose={() => setDrawerCategoryId(null)}
-        onSetRollover={(line, rollover) =>
-          setLine.mutate({ category_id: line.category_id, change: { rollover } })}
-      />
-    </div>
+  return page(
+    <div className={cn("space-y-4 p-6 pb-16", isPlaceholderData && "opacity-50 transition-opacity")}>
+      {content}
+    </div>,
+    <BudgetLineDrawer
+      line={drawerLine}
+      month={month}
+      paceElapsed={data.pace.current ? data.pace.percent_elapsed : null}
+      onClose={() => setDrawerCategoryId(null)}
+      onSetRollover={(line, rollover) =>
+        setLine.mutate({ category_id: line.category_id, change: { rollover } })}
+    />,
   );
 }
 

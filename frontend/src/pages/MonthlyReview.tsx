@@ -12,6 +12,7 @@ import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { currentMonth, shiftMonth } from "@/pages/budget/budgetMonth";
 import { monthLabel } from "@/lib/monthLabel";
 import type { ReviewRankedRow } from "@/api/types";
+import { Hint } from "@/fog-ui/fog/hint";
 
 /** Latest closed month — reviews are always about finished months. */
 function latestClosedMonth(): string {
@@ -38,23 +39,27 @@ export function MonthlyReview() {
     <div className="flex h-full flex-col overflow-hidden">
       <PageHeader title={`Review · ${monthLabel(month)}`} level={1} sticky>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Previous month"
-            onClick={() => setMonth(shiftMonth(month, -1))}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <button
-            type="button"
-            aria-label="Next month"
-            disabled={atLatest}
-            onClick={() => setMonth(shiftMonth(month, 1))}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
-          >
-            <ChevronRight size={14} />
-          </button>
+          <Hint text="Previous month">
+            <button
+              type="button"
+              aria-label="Previous month"
+              onClick={() => setMonth(shiftMonth(month, -1))}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <ChevronLeft size={14} />
+            </button>
+          </Hint>
+          <Hint text="Next month">
+            <button
+              type="button"
+              aria-label="Next month"
+              disabled={atLatest}
+              onClick={() => setMonth(shiftMonth(month, 1))}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:opacity-40"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </Hint>
         </div>
       </PageHeader>
 

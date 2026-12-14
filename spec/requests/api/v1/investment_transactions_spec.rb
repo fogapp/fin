@@ -89,4 +89,35 @@ RSpec.describe "Api::V1::InvestmentTransactions", type: :request do
       end
     end
   end
+
+  describe "POST /api/v1/investment_transactions" do
+    let(:account) { create(:account) }
+    let!(:purchase) { create(:transaction_type, :purchase) }
+
+    def post_entry(key)
+      post "/api/v1/investment_transactions",
+           params: { account_id: account.id, transaction_type: purchase.category, trade_date: "2026-01-15",
+                     amount_usd: 100, description: "Manual buy", idempotency_key: key }.compact,
+           headers: auth_headers, as: :json
+    end
+
+    it "creates one transaction however often a submission is repeated" do
+      expect { post_entry("drawer-1") }.to change(InvestmentTransaction, :count).by(1)
+      expect(response).to have_http_status(:created)
+      created = response.parsed_body["id"]
+
+      expect { post_entry("drawer-1") }.not_to change(InvestmentTransaction, :count)
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["id"]).to eq(created)
+    end
+
+    it "treats another key, or no key, as another entry" do
+      post_entry("drawer-1")
+
+      expect { post_entry("drawer-2") }.to change(InvestmentTransaction, :count).by(1)
+      expect { post_entry(nil) }.to change(InvestmentTransaction, :count).by(1)
+      expect { post_entry(nil) }.to change(InvestmentTransaction, :count).by(1)
+      expect(InvestmentTransaction.pluck(:origin).uniq).to eq([ LedgerOrigin::MANUAL ])
+    end
+  end
 end

@@ -156,5 +156,23 @@ RSpec.describe "fog-backup surface", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
       expect(FogBackup::Staging.pending_artifact).not_to exist
     end
+
+    it "decrypts a passphrase-encrypted download staged with its passphrase, and refuses it without" do
+      make_fresh!
+      Dir.mktmpdir do |dir|
+        sealed = encrypt_fog_artifact(build_fog_artifact(dir), "a long household passphrase")
+        upload = -> { Rack::Test::UploadedFile.new(sealed.to_s, "application/octet-stream") }
+
+        post "/fog/restore", headers: fog_headers, params: { artifact: upload.call }
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(json).to include("passphrase_required" => true)
+        expect(FogBackup::Staging).not_to be_armed
+
+        post "/fog/restore", headers: fog_headers, params: { artifact: upload.call, passphrase: "a long household passphrase" }
+        expect(response).to have_http_status(:ok)
+        expect(FogBackup::Staging).to be_armed
+        expect(FogBackup::Envelope.encrypted?(FogBackup::Staging.pending_artifact)).to be(false)
+      end
+    end
   end
 end

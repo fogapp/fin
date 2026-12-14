@@ -201,12 +201,24 @@ t = ApiToken.create!(user: u, household: h, name: "console"); puts t.raw_token'
 Properties:
 
 - 64 hex characters, generated server-side.
-- Scoped to one user and one household, with one of two scopes. `full`,
-  what the UI and the API mint, can do everything its user can do in that
-  household. `read` answers `GET` and `HEAD` and the MCP tools only;
-  anything else is a 403 (`This token can only read Fin, not change
-  it.`). Read tokens are what fog mints for another app (below), or what a
-  console mints with `scope: "read"`. The token list shows which is which.
+- Scoped to one user and one household, with one of three scopes. The
+  token list shows which is which.
+  - `full`, what the UI and the API mint, can do everything its user can
+    do in that household.
+  - `read` answers `GET` and `HEAD` and the MCP tools only; anything else
+    is a 403 (`This token can only read Fin, not change it.`).
+  - `filing` is `read` plus one thing: it may attach links to transactions
+    (`POST /api/v1/cash_transactions/:id/links`) and delete the links its
+    own app attached. Deleting anyone else's link, and every other write,
+    is a 403 (`This token can only read Fin and attach links to
+    transactions, not change anything else.`). A filing token carries the
+    name of the app it was minted for (`app`), and every link it creates is
+    stamped with that name as `source_app`, whatever the request says.
+
+  Read and filing tokens are what fog mints for another app (below), or
+  what a console mints with `scope: "read"`, or `scope: "filing", app:
+  "<app name>"`. The rule is enforced in one place,
+  `ApiTokenAuthentication`, for the REST API and MCP alike.
 - Optional `expires_at`. Expired tokens return 401 `Token expired`.
 - Revoking is `DELETE /api/v1/api_tokens/:id`. You can only revoke your own.
 
@@ -219,17 +231,23 @@ On fog, another app on the same server (a dashboard's net-worth widget,
 say) can be connected to Fin from its Integrations tab in fog without
 anyone copying a key (fog's
 [integrations contract](https://github.com/fogapp/fog/blob/main/docs/integrations-contract.md),
-Fin's `finance` offer in `fog.yaml`). Because a Fin token acts as a person on the household's
+Fin's offers in `fog.yaml`). Because a Fin token acts as a person on the household's
 money, fog's operator clicking is not enough: fog sends them to
 `/connect/<ticket>` on Fin's console, where a **household admin** sees
 which app is asking and what it would get, and approves or declines.
-Approving mints a `read` token in the approver's name, named `fog: <app>`,
-which fog collects once and puts in that app's environment as
-`FIN_API_TOKEN` (with `FIN_URL`). The request expires after 30 minutes
-if nobody answers.
+Approving mints a token in the approver's name, named `fog: <app>` and
+carrying the app's name, which fog collects once and puts in that app's
+environment. The request expires after 30 minutes if nobody answers.
+
+Fin makes two offers, and an app's `fog.yaml` says which it wants:
+
+| Offer | Token scope | The app's environment | For |
+|---|---|---|---|
+| `finance` | `read` | `FIN_URL`, `FIN_API_TOKEN` | An app that shows Fin's numbers: a dashboard widget |
+| `filing` | `filing` | `FIN_URL`, `FIN_FILING_TOKEN` | An app that files a payment's paperwork: it finds the transaction, follows new ones, and links the receipt or record to it |
 
 The token is an ordinary row in the approver's token list, marked
-read-only, and can be revoked there; fog then shows the app as
+read-only or read + links, and can be revoked there; fog then shows the app as
 disconnected. Disconnecting in fog revokes it the other way round. The
 machine side — `POST /fog/integrations`, `/claim`, `GET` and `DELETE
 /fog/integrations/:id` — is authenticated by `FOG_API_TOKEN` like the
@@ -264,7 +282,7 @@ The full reference with schemas is the Swagger UI at **`/api-docs`**
 | Area | Endpoints |
 |---|---|
 | Identity | `me`, `about`, `preferences`, `api_tokens`, `webauthn_credentials`, `device_invites`, `invites`, `households`, `household_memberships`, `auth/switch_household`, `fog_connections` |
-| Money | `cash_transactions` (+ `filter`, `bulk_update`, tags), `accounts`, `brokers`, `loans`, `transfers`, `saved_views`, `saved_reports`, `imports` |
+| Money | `cash_transactions` (+ `filter`, `bulk_update`, tags, `changes`, `links`), `accounts`, `brokers`, `loans`, `transfers`, `saved_views`, `saved_reports`, `imports` |
 | Classification | `merchants`, `categories`, `tags`, `workflows`, `workflow_runs`, `activity` |
 | Reporting | `dashboard`, `net_worth`, `cashflow` (+ `activity`, `sankey`, `spend_breakdown`), `budget`, `subscriptions`, `review`, `stats`, `search` |
 | Investing | `portfolio`, `investment_transactions`, `buys`, `sells`, `dividends`, `crypto`, `cost_basis`, `investment_lots`, `market` (securities), `security_conversions`, `security_labels`, `benchmarks`, `reconciliation`, `real_estate_properties`, `equity/*`, `tax/*`, `tax_profile` |
@@ -284,6 +302,101 @@ Conventions:
   end is a short page.
 - Responses carry strong ETags keyed to the deployed git SHA. Clients may
   revalidate with `If-None-Match`.
+
+### Finding and following transactions
+
+For an app that matches something it saw elsewhere (a receipt for 245.00
+on 12 Nov) to the payment in Fin. A `read` token is enough for all of it.
+
+**Amount filters.** `GET /api/v1/cash_transactions` takes, beside its other
+filters, three on the **absolute** value of `amount`, so the caller need
+not know that spend is stored negative: `amount_abs` (exact, to the cent),
+`amount_abs_min` and `amount_abs_max` (inclusive). They combine with each
+other and with the date, description, account, merchant, category and tag
+filters. Each is a plain non-negative decimal (`245`, `245.00`); anything
+else is a 400.
+
+```sh
+curl -H "$H" "$B/cash_transactions?amount_abs=245.00&from=2026-11-09&to=2026-11-15"
+```
+
+**The row.** Every cash transaction, wherever it is served (the list, one
+row, the feed, the MCP tool), also carries:
+
+- `posted`: `false` while the bank still reports the charge as pending,
+  `true` once it settles. Only Plaid-synced rows are ever pending; an
+  imported or hand-entered row is always posted, and so is every row from
+  before Fin recorded this. When a pending charge settles, Fin keeps the
+  same row (same `id`, links and all) and rewrites its amount, date and
+  description from the posted data. A pending charge that Plaid drops
+  without settling it is deleted.
+- `link`: the transaction's page in the console, as an absolute URL:
+  `https://fin.example.com/transactions/<id>`. The address is the one in
+  `FIN_WEBAUTHN_ORIGINS` (else `https://$FIN_WEBAUTHN_RP_ID`), which fog
+  sets to the app's domain, so it is right even when the caller reached
+  Fin by its name on the fog network; with neither set, it is the address
+  the request itself came in on.
+- `links`: its transaction links (below).
+
+**The change feed.** `GET /api/v1/cash_transactions/changes?after=<cursor>&per=<n>`
+answers `{"transactions": [<row>, …], "cursor": "<opaque>"}`: the
+household's transactions in the order they last changed, oldest change
+first (by `updated_at`, then `id`). Start with no `after`, keep the
+`cursor` each page answers, and pass it back to hear only what has changed
+since. `per` defaults to 100 and is capped at 500; a page shorter than
+`per` is the end for now, and an empty page answers the cursor it was
+given. A cursor the feed did not issue is a 400.
+
+- A row comes round again whenever it is saved (created, edited, settled
+  from pending, re-synced) and whenever a link is added to it or removed.
+- A **deleted** transaction does not appear: there are no tombstones. It
+  just stops being served, its links go with it, and
+  `GET /cash_transactions/<id>` answers 404, which is how a reader that
+  kept the id finds out.
+- Changes that only reclassify rows in bulk (bulk edit, a merchant rule
+  applied to existing rows) or retag them do not move a row. The row a
+  reader gets next time is still current.
+
+### Transaction links
+
+A link points from a cash transaction to where its paperwork lives in
+another app: the receipt email, the entry a filing app made. People see a
+transaction's links as chips in its drawer and on its page, open them in a
+new tab, and can remove them there.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /api/v1/cash_transactions/:id/links` | The transaction's links, oldest first |
+| `POST /api/v1/cash_transactions/:id/links` | Attach one. 201, or 200 for a repeat |
+| `DELETE /api/v1/cash_transactions/:id/links/:link_id` | Remove one. 204 |
+
+```sh
+curl -X POST -H "Authorization: Bearer $FIN_FILING_TOKEN" -H "Content-Type: application/json" \
+  -d '{"link":{"app":"stamp","kind":"message","external_id":"msg-81",
+       "label":"Receipt from Lincoln Elementary",
+       "url":"https://stamp.example.com/messages/msg-81","source_key":"receipt:msg-81"}}' \
+  $FIN_URL/api/v1/cash_transactions/<id>/links
+# → {"id":"…","app":"stamp","kind":"message","external_id":"msg-81","label":"Receipt from Lincoln Elementary",
+#    "url":"https://stamp.example.com/messages/msg-81","source_app":"clerk","created_at":"…"}
+```
+
+- `app` is the app the link points into, as a fog app name; `kind` and
+  `external_id` (both optional) say what it is there. `label` (up to 200
+  characters) and `url` (http or https, with a host) are what a person
+  reads and opens. A transaction carries at most 20 links. A bad link is a
+  422 with the reasons.
+- `source_app` is who left the link: the app of the token that created it,
+  or `null` for a person's token. It is never taken from the request.
+- `source_key` (optional) is the caller's own name for the link and makes
+  the create **idempotent** within (`source_app`, `source_key`): a repeat
+  answers 200 with the link made the first time, unchanged, and nothing
+  else happens. The same key on a *different* transaction is a 409; delete
+  the first link to move it. Without a key every create makes a new link.
+- A `filing` token may delete only links whose `source_app` is its own
+  app; a `full` token may delete any. A `read` token can do neither.
+- Adding or removing a link is recorded on the activity timeline
+  (`transaction_link` / `link.added`, `link.removed`) and moves the
+  transaction in the change feed. Links do not trigger workflows.
 
 ### Unauthenticated endpoints
 
@@ -316,16 +429,16 @@ same-origin, and API clients are expected to be non-browser.
 Fin exposes a [Model Context Protocol](https://modelcontextprotocol.io)
 server at `POST /mcp` (Streamable HTTP, stateless JSON-RPC; `GET` and
 `DELETE` return 405). It runs inside the web process, so it is live wherever
-the app is. Authentication is the same bearer API token, and every tool is
+the app is. Authentication is the same bearer API token (any scope), and every tool is
 read-only and scoped to that token's household.
 
 Tools:
 
 | Tool | Returns |
 |---|---|
-| `list_accounts` | Accounts with balances |
-| `search_transactions` | Filtered cash transactions |
-| `get_net_worth` | Net worth and breakdown |
+| `list_accounts` | Accounts with balances, and the account groups each belongs to |
+| `search_transactions` | Filtered cash transactions: description, dates, category, merchant, account, and `amount_abs` / `amount_abs_min` / `amount_abs_max` on the absolute amount. Rows carry `link`, `posted` and `links` as over REST |
+| `get_net_worth` | Net worth and breakdown, by asset class and by account group; `account_group_id` narrows it to one group |
 | `get_cashflow` | Income vs spend for a period |
 | `get_budget` | Budget lines and pace for a month |
 | `get_dashboard` | The dashboard payload |
@@ -440,7 +553,7 @@ household scoping so a fresh, user-less instance can be restored into.
 | `GET /fog/backup/jobs/:id` | Job status with `bytes` and `sha256` when done |
 | `GET /fog/backup/jobs/:id/artifact` | Download the `.fogpack.tar` |
 | `DELETE /fog/backup/jobs/:id` | Discard the staged copy |
-| `POST /fog/restore` | Stage and arm a restore (fresh instances only) |
+| `POST /fog/restore` | Stage and arm a restore (fresh instances only); `passphrase` opens an encrypted download |
 
 See [INSTALL.md](INSTALL.md) for the artifact format and what restore does on
 boot.
@@ -457,8 +570,8 @@ instance strangers can reach.
 |---|---|
 | `GET /api/v1/backups` | Staged manual backups, the instance's address, key fingerprints |
 | `POST /api/v1/backups` | Start producing an artifact; 409 while fog is producing its own |
-| `POST /api/v1/backups/:id/download` | A download URL valid for 5 minutes |
-| `GET /api/v1/backups/:id/artifact?ticket=…` | The `.fogpack.tar`; authenticated by the ticket, not a bearer token |
+| `POST /api/v1/backups/:id/download` | A download URL valid for 5 minutes. With `{"passphrase": …}` in the body (12 characters or more), the URL serves a passphrase-encrypted copy |
+| `GET /api/v1/backups/:id/artifact?ticket=…` | The `.fogpack.tar`, or the `.fogpack.tar.enc` the ticket names; authenticated by the ticket, not a bearer token |
 | `DELETE /api/v1/backups/:id` | Discard the staged copy |
 | `POST /api/v1/backups/keys` | The values of `SECRET_KEY_BASE` and `AR_ENCRYPTION_*` |
 
@@ -466,6 +579,13 @@ instance strangers can reach.
 A restore needs them on the new instance, and the alternative is reading them
 off the host by hand. Every call is written to the activity log, as are
 backup requests, downloads, and issued sign-in links.
+
+A download passphrase only ever travels in the `POST …/download` body, which
+the request log filters. The server encrypts a copy under it before
+answering, then drops it: it is not stored, queued, or put in the ticket,
+which names the encrypted copy by a random id. Copies are deleted 15 minutes
+after they are made, or with their backup. The format and restore steps are
+in [INSTALL.md](INSTALL.md), "Encrypted downloads".
 
 ---
 

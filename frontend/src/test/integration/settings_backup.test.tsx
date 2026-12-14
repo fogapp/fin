@@ -132,6 +132,42 @@ describe("Settings → Backup: backups", () => {
     await waitFor(() => expect(downloadUrl).toHaveBeenCalledWith("/api/v1/backups/aaa111/artifact?ticket=t1"));
   });
 
+  // The passphrase goes in the POST body; the URL the browser is handed
+  // knows nothing of it.
+  it("encrypts a download with a confirmed passphrase, warning that a lost one is unrecoverable", async () => {
+    apiMock.post.mockResolvedValueOnce({ url: "/api/v1/backups/aaa111/artifact?ticket=t2", expires_at: "2026-09-30T12:10:00Z", encrypted: true } as never);
+    open();
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Encrypt with a passphrase/ }));
+    expect(screen.getByText(/the backup cannot be restored by anyone/)).toBeInTheDocument();
+    const download = screen.getByRole("button", { name: /Download encrypted/ });
+    expect(download).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Passphrase"), { target: { value: "a long household passphrase" } });
+    fireEvent.change(screen.getByLabelText("Confirm passphrase"), { target: { value: "a long household passphrasf" } });
+    expect(screen.getByText("The passphrases don't match.")).toBeInTheDocument();
+    expect(download).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Confirm passphrase"), { target: { value: "a long household passphrase" } });
+    expect(download).toBeEnabled();
+    fireEvent.click(download);
+
+    await waitFor(() =>
+      expect(apiMock.post).toHaveBeenCalledWith("/backups/aaa111/download", { passphrase: "a long household passphrase" }));
+    await waitFor(() => expect(downloadUrl).toHaveBeenCalledWith("/api/v1/backups/aaa111/artifact?ticket=t2"));
+  });
+
+  it("won't encrypt under a passphrase shorter than the server accepts", async () => {
+    open();
+
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Encrypt with a passphrase/ }));
+    fireEvent.change(screen.getByLabelText("Passphrase"), { target: { value: "short" } });
+    fireEvent.change(screen.getByLabelText("Confirm passphrase"), { target: { value: "short" } });
+
+    expect(screen.getByText("Use at least 12 characters.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Download encrypted/ })).toBeDisabled();
+  });
+
   it("deletes a backup behind a confirm", async () => {
     open();
 

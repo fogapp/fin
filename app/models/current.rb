@@ -21,6 +21,9 @@ class Current < ActiveSupport::CurrentAttributes
   # activity entries, workflow runs, and notifications. Set per request in
   # BaseController; propagated across enqueues by ApplicationJob.
   attribute :trace_id
+  # The scheme and host the current request came in on, for building links
+  # into the console when no address is configured (InstanceAddress).
+  attribute :request_origin
   # Request-scoped memo for CashTransaction.spend_like — the cashflow
   # endpoint evaluates that scope a dozen+ times per request and each
   # evaluation used to re-run the excluded-merchants query.

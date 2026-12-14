@@ -43,6 +43,12 @@ class Current
     def household=(value); end
 
     sig { returns(T.untyped) }
+    def request_origin; end
+
+    sig { params(value: T.untyped).returns(T.untyped) }
+    def request_origin=(value); end
+
+    sig { returns(T.untyped) }
     def trace_id; end
 
     sig { params(value: T.untyped).returns(T.untyped) }
@@ -85,6 +91,12 @@ class Current
 
     sig { params(value: T.untyped).returns(T.untyped) }
     def household=(value); end
+
+    sig { returns(T.untyped) }
+    def request_origin; end
+
+    sig { params(value: T.untyped).returns(T.untyped) }
+    def request_origin=(value); end
 
     sig { returns(T.untyped) }
     def trace_id; end

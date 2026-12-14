@@ -262,7 +262,7 @@ describe("InvestmentLotsEditor — editing a lot", () => {
       <InvestmentLotsEditor securityId="sec-1" lots={[lot]} accounts={accounts} onChanged={onChanged} />,
     );
 
-    fireEvent.click(screen.getByTitle("Edit lot"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit lot" }));
     const qty = screen.getByDisplayValue("10");
     fireEvent.change(qty, { target: { value: "12" } });
     fireEvent.click(commitButton(container));
@@ -283,7 +283,7 @@ describe("InvestmentLotsEditor — editing a lot", () => {
     const { container } = renderWithClient(
       <InvestmentLotsEditor securityId="sec-1" lots={[makeLot()]} accounts={accounts} onChanged={() => {}} />,
     );
-    fireEvent.click(screen.getByTitle("Edit lot"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit lot" }));
     fireEvent.change(screen.getByDisplayValue("10"), { target: { value: "" } });
     fireEvent.click(commitButton(container));
     expect(screen.getByText("Quantity is required.")).toBeInTheDocument();
@@ -294,7 +294,7 @@ describe("InvestmentLotsEditor — editing a lot", () => {
     renderWithClient(
       <InvestmentLotsEditor securityId="sec-1" lots={[makeLot()]} accounts={accounts} onChanged={() => {}} />,
     );
-    fireEvent.click(screen.getByTitle("Edit lot"));
+    fireEvent.click(screen.getByRole("button", { name: "Edit lot" }));
     fireEvent.change(screen.getByDisplayValue("10"), { target: { value: "999" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByText("10")).toBeInTheDocument(); // original quantity shown
@@ -309,7 +309,7 @@ describe("InvestmentLotsEditor — deleting a lot", () => {
     renderWithClient(
       <InvestmentLotsEditor securityId="sec-1" lots={[makeLot()]} accounts={accounts} onChanged={onChanged} />,
     );
-    fireEvent.click(screen.getByTitle("Delete lot"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete lot" }));
     await waitFor(() => {
       expect(mockedApi.delete).toHaveBeenCalledWith("/investment_lots/l1");
     });

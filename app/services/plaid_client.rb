@@ -90,13 +90,17 @@ class PlaidClient
     @client.investments_holdings_get(request)
   end
 
+  INVESTMENT_PAGE_SIZE = 500
+
   sig { params(access_token: String, start_date: Date, end_date: Date, offset: Integer).returns(T.untyped) }
   def get_investment_transactions(access_token, start_date:, end_date:, offset: 0)
     request = Plaid::InvestmentsTransactionsGetRequest.new(
       access_token: access_token,
       start_date:   start_date,
       end_date:     end_date,
-      options:      Plaid::InvestmentsTransactionsGetRequestOptions.new(count: 100, offset: offset)
+      # The largest page Plaid allows. Investments calls are rate-limited per
+      # item, and a two-year read at 100 a page ran into the limit.
+      options:      Plaid::InvestmentsTransactionsGetRequestOptions.new(count: INVESTMENT_PAGE_SIZE, offset: offset)
     )
     @client.investments_transactions_get(request)
   end

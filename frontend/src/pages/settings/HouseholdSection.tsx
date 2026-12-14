@@ -204,7 +204,7 @@ function MemberRow({ member, isMe, isAdmin, onChangeRole, onRemove }: {
             size="icon-sm"
             variant="ghost"
             onClick={onRemove}
-            title={isMe ? "Leave household" : "Remove"}
+            tooltip={isMe ? "Leave household" : "Remove"}
             aria-label={isMe ? "Leave household" : "Remove member"}
             className="text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
@@ -315,7 +315,6 @@ function InviteRow({ invite, onRevoke }: { invite: HouseholdInvite; onRevoke: ()
           size="icon-sm"
           variant="ghost"
           onClick={() => navigator.clipboard.writeText(acceptUrl)}
-          title="Copy invite link"
           aria-label="Copy invite link"
         >
           <Copy size={14} />
@@ -324,7 +323,7 @@ function InviteRow({ invite, onRevoke }: { invite: HouseholdInvite; onRevoke: ()
           size="icon-sm"
           variant="ghost"
           onClick={onRevoke}
-          title="Revoke"
+          tooltip="Revoke"
           aria-label="Revoke invite"
           className="text-destructive hover:bg-destructive/10 hover:text-destructive"
         >

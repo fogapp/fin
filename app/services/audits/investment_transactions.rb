@@ -9,7 +9,7 @@ module Audits
 
     # How far back a sold security still feeds valuations (charts, net-worth
     # history) — the scheduler backfills history for exactly this window.
-    RELEVANT_HISTORY = T.let(MarketData::Scheduler::RECENTLY_SOLD_WINDOW, ActiveSupport::Duration)
+    RELEVANT_HISTORY = T.let(MarketData::Universe::RECENTLY_SOLD_WINDOW, ActiveSupport::Duration)
 
     sig { void }
     def call

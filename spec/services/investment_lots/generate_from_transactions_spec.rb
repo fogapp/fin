@@ -90,6 +90,17 @@ RSpec.describe InvestmentLots::GenerateFromTransactions do
     end
   end
 
+  it "counts lots and sales in current share units across a split" do
+    purchase(account: account, qty: 10, cost: 1000, date: Date.new(2026, 1, 1))
+    CorporateAction.create!(security: security, kind: "split", ratio: 4, ex_date: Date.new(2026, 2, 1), source: "tiingo")
+    sale(account: account, qty: 20, date: Date.new(2026, 3, 1))
+
+    result = described_class.new(security_id: security.id).preview
+
+    expect(result.length).to eq(1)
+    expect(result.first).to include(quantity: 20.0, cost_basis: 500.0, unit_cost: 25.0)
+  end
+
   describe "#commit!" do
     it "persists lots with replace: false when no lots exist" do
       purchase(account: account, qty: 10, cost: 1000)

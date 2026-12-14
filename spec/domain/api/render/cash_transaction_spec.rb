@@ -131,8 +131,21 @@ RSpec.describe Api::Render::CashTransaction do
         transaction_type category_id category_name category_parent_name merchant_id merchant_name
         account_id account_name balance memo tags transfer_id
         transfer_kind transfer_include_in_spend
-        loan_id loan_name budget_excluded created_at updated_at
+        loan_id loan_name budget_excluded posted link links created_at updated_at
       ])
+    end
+
+    it "says whether the row is posted, where its page is, and what it is linked to" do
+      txn = create(:cash_transaction, :bank, :debit, pending: true)
+      link = create(:transaction_link, cash_transaction: txn, source_app: "clerk")
+
+      result = renderer.serialize(txn)
+      expect(result[:posted]).to be(false)
+      expect(result[:link]).to eq("/transactions/#{txn.id}") # no request, no configured address
+      expect(result[:links]).to eq([ {
+        id: link.id, app: "stamp", kind: "message", external_id: link.external_id, label: link.label,
+        url: link.url, source_app: "clerk", created_at: link.created_at
+      } ])
     end
 
     it "casts amount and balance to float" do

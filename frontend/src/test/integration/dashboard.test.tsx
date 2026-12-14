@@ -43,7 +43,6 @@ const DASHBOARD: DashboardData = {
     cc_count: 42, cc_count_change: null,
     cc_avg: 55.85, cc_avg_change: null,
   },
-  portfolio_chart: { "2026-06-01": 240000, "2026-06-15": 245000, "2026-07-01": 250000 },
   allocation: { "US Equity": 150000, Bonds: 100000 },
   income_series: { [CUR_MONTH]: 320 },
   monthly_spend: { [CUR_MONTH]: 2345.67 },
@@ -55,10 +54,11 @@ const DASHBOARD: DashboardData = {
 const CASH_ONLY_DASHBOARD: DashboardData = {
   ...DASHBOARD,
   stats: { ...DASHBOARD.stats, portfolio_value: 0, unrealized: 0, cost_basis: 0 },
-  portfolio_chart: {},
   allocation: {},
   income_series: {},
 };
+
+const PORTFOLIO_CHART = { series: { "2026-06-01": 240000, "2026-06-15": 245000, "2026-07-01": 250000 } };
 
 const TXNS = [
   {
@@ -95,6 +95,10 @@ function mockGets(dashboard: DashboardData, extra: Record<string, unknown> = {},
   apiMock.get.mockImplementation(async (path: string) => {
     if (path === "/me") return ME_PAYLOAD as never;
     if (path === "/preferences") return { data: prefs } as never;
+    // Its own request: the page must not wait on it (see "loads apart" below).
+    if (path.startsWith("/dashboard/portfolio_chart")) {
+      return (Object.keys(dashboard.allocation).length > 0 ? PORTFOLIO_CHART : { series: {} }) as never;
+    }
     if (path.startsWith("/dashboard")) return dashboard as never;
     if (path.startsWith("/cash_transactions")) return TXNS as never;
     for (const [prefix, payload] of Object.entries(extra)) {
@@ -161,9 +165,36 @@ describe("Dashboard: conditional charts", () => {
     renderApp({ initialPath: "/", initialToken: "tok" });
     await screen.findByRole("heading", { name: "Dashboard" });
 
-    expect(screen.getByText("Portfolio Value")).toBeInTheDocument();
+    // The chart arrives on its own request, after the rest.
+    expect(await screen.findByText("Portfolio Value")).toBeInTheDocument();
     expect(screen.getByText("Allocation")).toBeInTheDocument();
     expect(screen.getByText("Monthly Spend")).toBeInTheDocument();
+  });
+
+  it("loads the portfolio chart apart from the rest of the page", async () => {
+    // The chart is the slow part; a request for it that never answers must
+    // leave the ribbon, the transactions and the other widgets on screen.
+    let answerChart: (chart: typeof PORTFOLIO_CHART) => void = () => {};
+    const chart = new Promise<typeof PORTFOLIO_CHART>((resolve) => { answerChart = resolve; });
+    apiMock.get.mockImplementation(async (path: string) => {
+      if (path === "/me") return ME_PAYLOAD as never;
+      if (path === "/preferences") return { data: {} } as never;
+      if (path.startsWith("/dashboard/portfolio_chart")) return chart as never;
+      if (path.startsWith("/dashboard")) return DASHBOARD as never;
+      if (path.startsWith("/cash_transactions")) return TXNS as never;
+      return [] as never;
+    });
+    renderApp({ initialPath: "/", initialToken: "tok" });
+    await screen.findByRole("heading", { name: "Dashboard" });
+
+    expect(screen.getByText("$2,345.67")).toBeInTheDocument();
+    expect(screen.getByText("Allocation")).toBeInTheDocument();
+    expect(await screen.findByText("Starbucks")).toBeInTheDocument();
+    expect(screen.queryByText("Portfolio Value")).not.toBeInTheDocument();
+    expect(apiMock.get).toHaveBeenCalledWith("/dashboard/portfolio_chart");
+
+    answerChart(PORTFOLIO_CHART);
+    expect(await screen.findByText("Portfolio Value")).toBeInTheDocument();
   });
 
   it("hides investment charts and stats for a cash-only user", async () => {
@@ -217,7 +248,7 @@ describe("Dashboard: configurable insights", () => {
     renderApp({ initialPath: "/", initialToken: "tok" });
     await screen.findByRole("heading", { name: "Dashboard" });
 
-    expect(screen.getByText("Portfolio Value")).toBeInTheDocument();
+    expect(await screen.findByText("Portfolio Value")).toBeInTheDocument();
     expect(screen.getByText("No portfolio history")).toBeInTheDocument();
   });
 
@@ -289,13 +320,13 @@ describe("Dashboard: empty and error states", () => {
     expect(screen.getByText("Watch securities")).toBeInTheDocument();
   });
 
-  it("keeps the header's account menu (and its Settings link) on the welcome screen", async () => {
+  it("keeps the sidebar's account menu on the welcome screen", async () => {
     mockGets({ ...CASH_ONLY_DASHBOARD, stats: { ...CASH_ONLY_DASHBOARD.stats, transactions: 0 } });
     renderApp({ initialPath: "/", initialToken: "tok" });
 
     expect(await screen.findByText("Welcome to Fin")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Dashboard" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Account menu" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Account:/ })).toBeInTheDocument();
   });
 
   it("navigates to /accounts when the 'Import a CSV' card is clicked", async () => {
@@ -318,6 +349,6 @@ describe("Dashboard: empty and error states", () => {
     renderApp({ initialPath: "/", initialToken: "tok" });
     expect(await screen.findByText("Failed to load dashboard")).toBeInTheDocument();
     expect(screen.getByText("HTTP 500")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Account menu" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Account:/ })).toBeInTheDocument();
   });
 });

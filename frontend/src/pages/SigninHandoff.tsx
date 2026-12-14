@@ -6,8 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FinMark } from "@/components/FinMark";
 import { setToken } from "@/api/client";
-import { completeSigninLink, fogSigninUrl, proveAccountWithPasskey, redeemHandoff } from "@/api/auth";
-import { safePath } from "@/lib/signin";
+import { completeSigninLink, proveAccountWithPasskey, redeemHandoff } from "@/api/auth";
+import { fogSigninUrl, safeReturnPath } from "@/fog-ui/fog/return-to";
 
 /** The fragment the sign-in callback left, read once. The real address bar
  *  is cleared at once so the one-time code never lingers in history. */
@@ -27,7 +27,7 @@ function useFragmentOnce(): URLSearchParams {
  *  tree this one was rendered in. */
 function enter(token: string, to: string | null | undefined) {
   setToken(token);
-  window.location.assign(safePath(to));
+  window.location.assign(safeReturnPath(to));
 }
 
 /** /auth/complete — fog (or a console recovery link) sent the person back

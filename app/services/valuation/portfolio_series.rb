@@ -124,6 +124,28 @@ module Valuation
       compute(from: from, to: to, account_ids: account_ids).by_account
     end
 
+    # call_by_account plus each account's engine-made flows (see
+    # call_with_flows), before either is summed — what
+    # SharedPortfolioSeries keeps, so one run serves readers that want
+    # totals, accounts or flows. Returns a Result.
+    sig { params(from: Date, to: Date, account_ids: T.nilable(T::Array[String])).returns(T.untyped) }
+    def self.call_by_account_with_flows(from:, to: Date.current, account_ids: nil)
+      compute(from: from, to: to, account_ids: account_ids)
+    end
+
+    # One instrument (or a few) instead of the household: the same engine —
+    # anchoring, conversions, exits, prices — with only the holdings of
+    # `security_ids` valued, so a holding's line is exactly its share of the
+    # portfolio's. Inside one instrument a conversion is no longer a
+    # transfer between two counted holdings but money arriving or leaving,
+    # so its dates are reported as flows here (the household run reports
+    # none for them). Returns a Result keyed by account, as
+    # call_by_account_with_flows.
+    sig { params(security_ids: T::Array[String], from: Date, to: Date).returns(T.untyped) }
+    def self.call_for_securities(security_ids:, from:, to: Date.current)
+      compute(from: from, to: to, account_ids: nil, security_ids: security_ids)
+    end
+
     Result = Struct.new(:by_account, :flows_by_account, keyword_init: true)
 
     # One holding to value: [account_id, security_id, quantities, fallback
@@ -132,8 +154,11 @@ module Valuation
       [ String, String, T::Hash[Date, BigDecimal], T.nilable(BigDecimal), Float, T::Boolean, T::Set[Date] ]
     end
 
-    sig { params(from: Date, to: Date, account_ids: T.nilable(T::Array[String])).returns(Result) }
-    def self.compute(from:, to:, account_ids:)
+    sig do
+      params(from: Date, to: Date, account_ids: T.nilable(T::Array[String]),
+             security_ids: T.nilable(T::Array[String])).returns(Result)
+    end
+    def self.compute(from:, to:, account_ids:, security_ids: nil)
       all_positions = Positions::CurrentPositions.new.relation.includes(:security).to_a
       covered_security_ids = all_positions.map(&:security_id).to_set
       positions = all_positions.select { |snap| snap.security && (account_ids.nil? || account_ids.include?(snap.account_id)) }
@@ -148,13 +173,23 @@ module Valuation
       # the snapshot computed every offset against the wrong ledger total.
       ledger_through = [ to, *all_positions.map(&:as_of_date) ].max
       quantities_by_pair = daily_quantities_by_pair((anchored + ledger_only + converted).uniq, ledger_through)
-      apply_conversions!(quantities_by_pair, conversions, all_positions.index_by { |s| [ s.account_id, s.security_id ] })
+      converted_on = apply_conversions!(quantities_by_pair, conversions,
+                                        all_positions.index_by { |s| [ s.account_id, s.security_id ] })
       # A conversion can land an instrument in an account whose ledger never
       # held it; value it there unless a custodian row covers it.
       anchored_set = anchored.to_set
       ledger_only |= converted.reject do |pair|
         anchored_set.include?(pair) || covered_security_ids.include?(pair.last) || !quantities_by_pair.key?(pair)
       end
+      # Narrowed to some instruments only once every pair is known: the
+      # conversions above needed the instruments the wanted ones came from.
+      if security_ids
+        wanted      = security_ids.to_set
+        positions   = positions.select { |snap| wanted.include?(snap.security_id) }
+        ledger_only = ledger_only.select { |_, security_id| wanted.include?(security_id) }
+      end
+      # A conversion is a flow only to a reader valuing one side of it.
+      conversion_dates = ->(pair) { security_ids ? converted_on.fetch(pair, Set.new) : Set.new }
       exits  = custodian_exits(all_positions, ledger_only, quantities_by_pair)
       scales = ledger_only_scales(ledger_only.map(&:last).uniq)
 
@@ -165,7 +200,8 @@ module Valuation
         next if quantities.empty?
 
         fallback = snap.price.present? && snap.price.to_d.positive? ? snap.price.to_d : nil
-        holdings << [ snap.account_id, snap.security_id, quantities, fallback, price_scale(snap), true, Set.new ]
+        holdings << [ snap.account_id, snap.security_id, quantities, fallback, price_scale(snap), true,
+                      conversion_dates.call([ snap.account_id, snap.security_id ]) ]
       end
       ledger_only.each do |account_id, security_id|
         quantities = quantities_by_pair[[ account_id, security_id ]]
@@ -174,6 +210,7 @@ module Valuation
         synthetic = T.let(Set.new, T::Set[Date])
         exit_date = exits[[ account_id, security_id ]]
         quantities, synthetic = settle_at_exit(quantities, exit_date, from) if exit_date
+        synthetic |= conversion_dates.call([ account_id, security_id ])
         holdings << [ account_id, security_id, quantities, nil, scales.fetch(security_id, 1.0), false, synthetic ]
       end
 
@@ -377,12 +414,16 @@ module Valuation
     # conversion record for that account. A from-instrument the custodian
     # last reported before the conversion is taken at its anchored quantity,
     # so a holding with no ledger at all still converts.
+    #
+    # Returns the dates each pair's quantity was changed by a conversion.
     sig do
       params(quantities_by_pair: T::Hash[[ String, String ], T::Hash[Date, BigDecimal]],
              conversions: T::Array[SecurityConversion],
-             positions_by_pair: T::Hash[[ String, String ], PositionSnapshot]).void
+             positions_by_pair: T::Hash[[ String, String ], PositionSnapshot])
+        .returns(T::Hash[[ String, String ], T::Set[Date]])
     end
     def self.apply_conversions!(quantities_by_pair, conversions, positions_by_pair)
+      converted_on = T.let(Hash.new { |h, k| h[k] = Set.new }, T::Hash[[ String, String ], T::Set[Date]])
       conversions.each do |conversion|
         day = conversion.effective_date
         account_ids = (quantities_by_pair.keys + positions_by_pair.keys)
@@ -400,8 +441,11 @@ module Valuation
           to_pair = [ account_id, conversion.to_security_id ]
           quantities_by_pair[from_pair] = shift_from(base, day, -held)
           quantities_by_pair[to_pair] = shift_from(quantities_by_pair[to_pair] || {}, day, held * conversion.ratio.to_d)
+          T.must(converted_on[from_pair]) << day
+          T.must(converted_on[to_pair]) << day
         end
       end
+      converted_on.to_h
     end
     private_class_method :apply_conversions!
 

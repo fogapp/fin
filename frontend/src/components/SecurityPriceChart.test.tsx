@@ -69,7 +69,7 @@ describe("SecurityPriceChart", () => {
     renderChart(
       <SecurityPriceChart data={sampleData} period="1Y" onPeriodChange={() => {}} />,
     );
-    PERIODS.forEach((p) => expect(screen.getByRole("tab", { name: p })).toBeInTheDocument());
+    PERIODS.forEach((p) => expect(screen.getByRole("button", { name: p })).toBeInTheDocument());
   });
 
   it("renders as a single-series area chart with a period-start reference line", () => {
@@ -86,14 +86,14 @@ describe("SecurityPriceChart", () => {
   it("fires onPeriodChange when a period tab is clicked", () => {
     const onPeriodChange = vi.fn();
     renderChart(<SecurityPriceChart data={sampleData} period="1Y" onPeriodChange={onPeriodChange} />);
-    fireEvent.click(screen.getByRole("tab", { name: "6M" }));
+    fireEvent.click(screen.getByRole("button", { name: "6M" }));
     expect(onPeriodChange).toHaveBeenCalledWith("6M");
   });
 
   it("highlights the active period tab", () => {
     renderChart(<SecurityPriceChart data={sampleData} period="1M" onPeriodChange={() => {}} />);
-    expect(screen.getByRole("tab", { name: "1M" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByRole("tab", { name: "6M" })).toHaveAttribute("aria-selected", "false");
+    expect(screen.getByRole("button", { name: "1M" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "6M" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("renders toolbarLeft content if supplied", () => {

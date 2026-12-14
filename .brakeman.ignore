@@ -30,20 +30,20 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "f0f7dd4539c1c7166e349081bd3dce43d7d8c77a3de82790261d4415c334af39",
+      "fingerprint": "3909d0c9313cd99d53884242781dda8f1ef58910ea52ecac7e4fa800878d9b9f",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/services/market_data/price_series.rb",
-      "line": 111,
+      "line": 120,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "::ActiveRecord::Base.connection.select_rows(\"SELECT DISTINCT ON (p.security_id) p.security_id, p.date, COALESCE(p.adjusted_close, p.close)\\nFROM #{table} p\\nJOIN (VALUES #{befores.compact.map do\n ::ActiveRecord::Base.sanitize_sql_array([\"(?::uuid, ?::date)\", security_id, before])\n end.join(\", \")}) AS w(security_id, before_date)\\n  ON w.security_id = p.security_id\\nWHERE p.date < w.before_date #{extra}\\nORDER BY p.security_id, p.date DESC\\n\".squish)",
+      "code": "::ActiveRecord::Base.connection.select_rows(\"SELECT w.security_id, edge.date, edge.close\\nFROM (VALUES #{befores.compact.map do\n ::ActiveRecord::Base.sanitize_sql_array([\"(?::uuid, ?::date)\", security_id, before])\n end.join(\", \")}) AS w(security_id, before_date)\\nJOIN LATERAL (\\n  SELECT p.date, COALESCE(p.adjusted_close, p.close) AS close\\n  FROM #{table} p\\n  WHERE p.security_id = w.security_id AND p.date < w.before_date #{extra}\\n  ORDER BY p.date DESC\\n  LIMIT 1\\n) edge ON TRUE\\n\".squish)",
       "render_path": null,
       "location": {
         "type": "method",
         "class": "MarketData::PriceSeries",
         "method": "self.closes_before_by_security"
       },
-      "user_input": "table",
+      "user_input": "befores.compact.map do\n ::ActiveRecord::Base.sanitize_sql_array([\"(?::uuid, ?::date)\", security_id, before])\n end.join(\", \")",
       "confidence": "Medium",
       "cwe_id": [
         89
@@ -95,6 +95,52 @@
         89
       ],
       "note": "False positive: DROP TABLE takes identifiers, which can't be bound. Postgres itself quotes each one (format('%I.%I', schemaname, tablename)) from pg_tables rows owned by the current role, and the schema filter goes through connection.quote; drop_own_tables is called only from Restorer#call with the default 'public' (and from its spec with a fixed schema name), never with user input."
+    },
+    {
+      "warning_type": "SQL Injection",
+      "warning_code": 0,
+      "fingerprint": "e7df926ec0124436dab9ff022bec0c36c0cc27663e03f2b65e95e26c4d991352",
+      "check_name": "SQL",
+      "message": "Possible SQL injection",
+      "file": "app/services/market_data/price_series.rb",
+      "line": 151,
+      "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
+      "code": "::ActiveRecord::Base.connection.select_rows(\"SELECT ids.security_id, edge.date, edge.close\\nFROM (VALUES #{uuid_values(security_ids)}) AS ids(security_id)\\nJOIN LATERAL (\\n  SELECT p.date, COALESCE(p.adjusted_close, p.close) AS close\\n  FROM #{table} p\\n  WHERE p.security_id = ids.security_id #{extra} #{(::ActiveRecord::Base.sanitize_sql_array([\"AND p.date >= ?\", on_or_after]) or \"\")}\\n  ORDER BY p.date #{(\"ASC\" or \"DESC\")}\\n  LIMIT 1\\n) edge ON TRUE\\n\".squish)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "MarketData::PriceSeries",
+        "method": "self.edge_closes_by_security"
+      },
+      "user_input": "uuid_values(security_ids)",
+      "confidence": "Medium",
+      "cwe_id": [
+        89
+      ],
+      "note": "False positive: edge_closes_by_security interpolates only the hardcoded table names (market_prices, candles), their fixed granularity clause, and the literal sort direction ASC/DESC; identifiers and keywords can't be bound. Every value (the security ids via uuid_values, the on_or_after date) goes through sanitize_sql_array."
+    },
+    {
+      "warning_type": "File Access",
+      "warning_code": 16,
+      "fingerprint": "c684762147b2684d0f299e601ca68cc2b96c0ec00499ae369c4028bc630d13c7",
+      "check_name": "SendFile",
+      "message": "Parameter value used in file name",
+      "file": "app/controllers/api/v1/backups_controller.rb",
+      "line": 99,
+      "link": "https://brakemanscanner.org/docs/warning_types/file_access/",
+      "code": "send_file(FogBackup::Staging.encrypted_copy_path(job_id, ticket_verifier.verified(params[:ticket].to_s)[\"copy\"].to_s.gsub(/[^0-9a-f]/, \"\")).to_s, :type => \"application/octet-stream\", :filename => (\"#{FogBackup::Serializer.artifact_filename(job_id)}.enc\"))",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Api::V1::BackupsController",
+        "method": "artifact"
+      },
+      "user_input": "params[:ticket].to_s",
+      "confidence": "Weak",
+      "cwe_id": [
+        22
+      ],
+      "note": "False positive: the copy id comes from a ticket signed by message_verifier(:backup_download), which only the download action mints (a SecureRandom.hex id), and is stripped to hex digits besides, so it cannot name a path outside storage/fog/downloads."
     }
   ]
 }

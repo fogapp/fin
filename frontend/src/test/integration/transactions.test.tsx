@@ -162,7 +162,7 @@ describe("Transactions: assign merchant from detail (no current merchant)", () =
 
     const combobox = await screen.findByPlaceholderText(/Search or create merchant/i);
     fireEvent.focus(combobox);
-    fireEvent.mouseDown(await screen.findByText("Starbucks"));
+    fireEvent.click(await screen.findByText("Starbucks"));
 
     await waitFor(() => {
       expect(apiMock.patch).toHaveBeenCalledWith("/cash_transactions/tx-2", { merchant_id: "m1" });
@@ -187,7 +187,7 @@ describe("Transactions: detail edit patches caches in place (no list refetch)", 
 
     const combobox = await screen.findByPlaceholderText(/Search or create merchant/i);
     fireEvent.focus(combobox);
-    fireEvent.mouseDown(await screen.findByText("Starbucks"));
+    fireEvent.click(await screen.findByText("Starbucks"));
 
     await waitFor(() => {
       expect(apiMock.patch).toHaveBeenCalledWith("/cash_transactions/tx-2", { merchant_id: "m1" });

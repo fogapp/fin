@@ -13,7 +13,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { toast } from "@/components/ui/toast";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
 import { runBatch } from "@/lib/batch";
@@ -205,7 +205,7 @@ export function TransfersSection() {
         {/* 2 — Ledger */}
         <section className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Tabs<Scope>
+            <Segmented<Scope>
               aria-label="Transfer scope"
               size="sm"
               value={scope}
@@ -445,7 +445,7 @@ function CandidateRow({ candidate: c, accountById, busy, onConfirm, onDismiss }:
           onClick={onDismiss}
           disabled={busy}
           className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-          title="Dismiss"
+          tooltip="Dismiss"
           aria-label="Dismiss candidate"
         >
           <X size={13} />
@@ -496,7 +496,6 @@ function LedgerRow({ row: r, onUnlink }: { row: DecoratedTransfer; onUnlink: () 
             size="icon-sm"
             onClick={() => navigate(`/transactions/${r.txnLink}`)}
             className={cn("text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100")}
-            title="Open transaction"
             aria-label="Open transaction"
           >
             <ArrowUpRight size={13} />
@@ -507,7 +506,6 @@ function LedgerRow({ row: r, onUnlink }: { row: DecoratedTransfer; onUnlink: () 
           size="icon-sm"
           onClick={onUnlink}
           className="text-muted-foreground opacity-0 transition-opacity hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100"
-          title="Unlink transfer"
           aria-label="Unlink transfer"
         >
           <X size={13} />

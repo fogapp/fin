@@ -175,6 +175,24 @@ describe("/login with fog", () => {
     expect(screen.queryByText(/Create an account/)).not.toBeInTheDocument();
   });
 
+  it("carries ?return_to= into fog's sign-in", async () => {
+    renderApp({ initialPath: "/login?return_to=%2Fcashflow%3Fmonth%3D2026-11" });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with fog" }));
+    expect(assignMock).toHaveBeenCalledWith("/auth/oidc/start?return_to=%2Fcashflow%3Fmonth%3D2026-11");
+  });
+
+  it("still honours an older #return_to= link", async () => {
+    renderApp({ initialPath: "/login#return_to=%2Fconnect%2Ft1" });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with fog" }));
+    expect(assignMock).toHaveBeenCalledWith("/auth/oidc/start?return_to=%2Fconnect%2Ft1");
+  });
+
+  it("will not carry an address off this host", async () => {
+    renderApp({ initialPath: "/login?return_to=%2F%2Fevil.example%2F" });
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Sign in with fog" }));
+    expect(assignMock).toHaveBeenCalledWith("/auth/oidc/start?return_to=%2F");
+  });
+
   it("says why a fog sign-in did not finish", async () => {
     renderApp({ initialPath: "/login#signin_error=passkey_required" });
     expect(await screen.findByText(/sign in to fog with a passkey/)).toBeInTheDocument();

@@ -73,6 +73,7 @@ export function TimeZoneCard({ isAdmin }: { isAdmin: boolean }) {
                     <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">UTC{z.utc_offset}</span>
                   </>
                 )}
+                id="instance-time-zone"
                 ariaLabel="Time zone"
                 placeholder="Search time zones…"
                 emptyMessage="No matching time zone."

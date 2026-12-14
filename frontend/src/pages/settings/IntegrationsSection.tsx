@@ -17,6 +17,7 @@ import {
   type ApiKeyProviderDescriptor,
   type ApiKeyProviderId,
 } from "@/pages/settings/integrations/apiKeyProviders";
+import { Hint } from "@/fog-ui/fog/hint";
 
 type SelectedView =
   | { kind: "add_connection" }
@@ -100,17 +101,18 @@ export function Integrations() {
       <div className="w-60 shrink-0 border-r flex flex-col overflow-hidden">
         <div className="h-14 flex items-center justify-between border-b px-4 shrink-0">
           <p className="text-sm font-medium">Connections</p>
-          <button
-            onClick={() => setSelected({ kind: "add_connection" })}
-            title="Add connection"
-            aria-label="Add connection"
-            className={cn(
-              "rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
-              selected?.kind === "add_connection" && "bg-primary/8 text-primary"
-            )}
-          >
-            <Plus size={15} />
-          </button>
+          <Hint text="Add connection">
+            <button
+              onClick={() => setSelected({ kind: "add_connection" })}
+              aria-label="Add connection"
+              className={cn(
+                "rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                selected?.kind === "add_connection" && "bg-primary/8 text-primary"
+              )}
+            >
+              <Plus size={15} />
+            </button>
+          </Hint>
         </div>
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
 

@@ -50,18 +50,22 @@ RSpec.configure do |config|
               source_filename:   { type: :string },
               status:            { type: :string, enum: %w[pending processing completed failed] },
               kind:              { type: :string, enum: %w[transactions holdings unknown credit_card checking spreadsheet], nullable: true },
+              preset:            { type: :string, nullable: true, description: "The broker export preset the file was read with (Importers::Presets)" },
               broker_name:       { type: :string, nullable: true },
               target_account_id: { type: :string, format: :uuid, nullable: true },
               imported_count:    { type: :integer, nullable: true },
               skipped_count:     { type: :integer, nullable: true },
               error_count:       { type: :integer, nullable: true },
               error_log:         { type: :string, nullable: true },
+              notes:             { type: :string, nullable: true,
+                                   description: "Why rows were skipped, one line per reason (already imported, already in the " \
+                                                "account, supplied by the bank connection)" },
               started_at:        { type: :string, format: "date-time", nullable: true },
               finished_at:       { type: :string, format: "date-time", nullable: true },
               created_at:        { type: :string, format: "date-time" }
             },
-            required: %w[id source_filename status kind broker_name target_account_id imported_count skipped_count
-                         error_count error_log started_at finished_at created_at]
+            required: %w[id source_filename status kind preset broker_name target_account_id imported_count skipped_count
+                         error_count error_log notes started_at finished_at created_at]
           },
           ImportPreview: {
             type: :object,
@@ -74,6 +78,17 @@ RSpec.configure do |config|
               row_count:    { type: :integer, description: "Non-blank rows under the header" },
               invalid_row_count: { type: :integer, description: "Rows that won't import (spreadsheet format only)" },
               imports_as:   { type: :string, enum: %w[bank credit_card], nullable: true },
+              preset:       { type: :string, nullable: true, description: "The broker export preset the file reads as — chosen, or the one detected" },
+              detected_presets: { type: :array, items: { type: :string }, description: "Every preset whose header the file has; more than one means pick" },
+              presets: {
+                type: :array,
+                description: "The broker presets a file can be read with",
+                items: {
+                  type: :object,
+                  properties: { key: { type: :string }, label: { type: :string } },
+                  required: %w[key label]
+                }
+              },
               columns: {
                 type: :array,
                 items: {
@@ -120,7 +135,8 @@ RSpec.configure do |config|
                 }
               }
             },
-            required: %w[format format_label ready headers row_count invalid_row_count imports_as columns suggestions problems sample]
+            required: %w[format format_label ready headers row_count invalid_row_count imports_as columns suggestions problems sample
+                         preset detected_presets presets]
           },
           SpreadsheetFormat: {
             type: :object,
@@ -155,12 +171,13 @@ RSpec.configure do |config|
             properties: {
               id:           { type: :string, format: :uuid },
               name:         { type: :string, nullable: true },
-              scope:        { type: :string, enum: %w[full read], description: "full does whatever its user can; read answers GET, HEAD and the MCP tools only" },
+              scope:        { type: :string, enum: %w[full read filing], description: "full does whatever its user can; read answers GET, HEAD and the MCP tools only; filing is read plus attaching links to transactions and removing its own" },
+              app:          { type: :string, nullable: true, description: "The fog app the token was minted for; null for a person's own" },
               last_used_at: { type: :string, format: "date-time", nullable: true },
               expires_at:   { type: :string, format: "date-time", nullable: true },
               created_at:   { type: :string, format: "date-time" }
             },
-            required: %w[id name scope last_used_at expires_at created_at]
+            required: %w[id name scope app last_used_at expires_at created_at]
           },
           Issue: {
             type: :object,

@@ -788,6 +788,15 @@ class CsvImport
 
   module GeneratedAttributeMethods
     sig { returns(T.nilable(::String)) }
+    def preset; end
+
+    sig { params(value: T.nilable(::String)).returns(T.nilable(::String)) }
+    def preset=(value); end
+
+    sig { returns(T::Boolean) }
+    def preset?; end
+
+    sig { returns(T.nilable(::String)) }
     def broker_name; end
 
     sig { params(value: T.nilable(::String)).returns(T.nilable(::String)) }

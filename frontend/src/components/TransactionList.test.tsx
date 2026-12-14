@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { screen, fireEvent } from "@testing-library/react";
 import { renderWithRouter } from "@/test/queryClient";
 
-// TransactionTable is huge + pulls in FilterBar. We're testing the mobile-list
+// TransactionTable is huge + pulls in the filter bar. We're testing the mobile-list
 // path in TransactionList here, so stub it out.
 vi.mock("./TransactionTable", () => ({
   TransactionTable: () => <div data-testid="transaction-table" />,
@@ -15,6 +15,7 @@ vi.mock("./TransactionDrawer", () => ({
 vi.mock("@/api/client", () => ({ api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() } }));
 
 import { TransactionList, ResponsiveTransactionView } from "./TransactionList";
+import { toCondition } from "@/lib/transactionTable";
 
 function makeTx(overrides: Partial<{ id: string; description: string; transaction_date: string; amount: number; merchant_name: string | null; category_name: string | null; account_name: string; transfer_id: string | null }>) {
   return {
@@ -110,7 +111,7 @@ describe("ResponsiveTransactionView on a narrow screen", () => {
     try {
       renderWithRouter(
         <ResponsiveTransactionView
-          initialFilters={[{ _key: 1, field: "transaction_date", operator: "month", value: "2026-02" }]}
+          initialFilters={[toCondition({ field: "transaction_date", operator: "month", value: "2026-02" })]}
           transactions={[
             makeTx({ id: "1", merchant_name: "January Rent", transaction_date: "2026-01-15" }),
             makeTx({ id: "2", merchant_name: "February Rent", transaction_date: "2026-02-15" }),

@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, ArrowDown, RefreshCw, Plus, ExternalLink } from "lucide-react";
 import { queries } from "@/api/queries";
@@ -12,7 +12,8 @@ import { Card, CardContent } from "@/components/ui/card";
 import { KeyValueTable } from "@/components/ui/key-value-table";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/fog-ui/ui/tabs";
+import { PILL_TAB_LIST, pillTab } from "@/components/ui/pill";
 import { ErrorState } from "@/components/PageState";
 import { ChartLabel, useChartTheme } from "@/components/charts";
 import { AdvancedPriceChart } from "@/components/market/AdvancedPriceChart";
@@ -26,6 +27,7 @@ import { cn, formatCurrency, formatCompactNumber, formatDate, moneyColor } from 
 import type { SecurityOverview, NewsArticle, CandleRange } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
 import { useWatchSecurity } from "@/hooks/mutations/useWatchSecurity";
+import { useSyncPolling } from "@/hooks/useSyncPolling";
 
 export function SecurityDetail() {
   const { id } = useParams<{ id: string }>();
@@ -77,9 +79,23 @@ export function SecurityDetailContent({ id, standalone = false }: { id: string; 
     [comparisonDataKey, comparisonsKey, theme],
   );
 
+  // The refresh endpoint only queues the provider call, so the answer isn't
+  // there yet when it returns: re-ask on an escalating schedule, like a new
+  // watch does, instead of once immediately (which fetched the old price and
+  // made the button look like it did nothing).
+  const [refreshing, setRefreshing] = useState(false);
   const refresh = useMutation({
-    mutationFn: () => api.post(`/market/${id}/refresh`),
-    onSuccess: () => invalidate(qc, queries.security(id).queryKey),
+    mutationFn: () => api.post(`/market/${encodeURIComponent(id)}/refresh`),
+    onSuccess: () => setRefreshing(true),
+  });
+  useSyncPolling(refreshing, {
+    delays: [2000, 6000, 15000],
+    timeoutMs: 20000,
+    onPoll: () => {
+      invalidate(qc, keys.securities);
+      invalidate(qc, keys.marketSummary);
+    },
+    onStop: () => setRefreshing(false),
   });
 
   const { watch, unwatch } = useWatchSecurity();
@@ -112,10 +128,10 @@ export function SecurityDetailContent({ id, standalone = false }: { id: string; 
         actions={[
           { label: "Add transaction", icon: Plus, onSelect: () => setAddingTx(true) },
           {
-            label: refresh.isPending ? "Refreshing…" : "Refresh prices",
+            label: refresh.isPending || refreshing ? "Refreshing…" : "Refresh prices",
             icon: RefreshCw,
             onSelect: () => refresh.mutate(),
-            disabled: refresh.isPending,
+            disabled: refresh.isPending || refreshing,
           },
         ]}
       />
@@ -167,12 +183,10 @@ export function SecurityDetailContent({ id, standalone = false }: { id: string; 
                         As of {formatDate(latest_price.date)} · USD
                         {latest_price.source ? ` · ${priceSourceLabel(latest_price.source)}` : ""}
                       </span>
-                      <StalenessBadge price={latest_price} />
+                      <StalenessBadge price={latest_price} instrumentClass={data.instrument_class} />
                     </>
                   )}
-                  {/* Crypto isn't watchable through this endpoint — those rows
-                      are priced from CoinGecko/CMC, not the watch sync. */}
-                  {data.ticker && data.security_type !== "Crypto" && (
+                  {data.ticker && (
                     <>
                       {latest_price && <span className="select-none text-border">·</span>}
                       <button
@@ -207,19 +221,17 @@ export function SecurityDetailContent({ id, standalone = false }: { id: string; 
               />
             </div>
 
-            <div>
-              <Tabs
-                className="mb-3"
-                value={activeTab}
-                onChange={setActiveTab}
-                options={[
-                  { value: "transactions", label: "Transactions" },
-                  { value: "lots", label: "Lots", count: lots.length > 0 ? lots.length : undefined },
-                  { value: "news", label: "News" },
-                ]}
-              />
+            <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as typeof activeTab)} className="block">
+              <TabsList variant="line" aria-label="Security history" className={cn(PILL_TAB_LIST, "mb-3")}>
+                <TabsTrigger value="transactions" className={pillTab()}>Transactions</TabsTrigger>
+                <TabsTrigger value="lots" className={pillTab()}>
+                  Lots
+                  {lots.length > 0 && <span className="ml-1.5 text-xs opacity-70">{lots.length}</span>}
+                </TabsTrigger>
+                <TabsTrigger value="news" className={pillTab()}>News</TabsTrigger>
+              </TabsList>
 
-              {activeTab === "transactions" && (
+              <TabsContent value="transactions">
                 <Card>
                   <CardContent className="p-0">
                     <InvestmentTransactionTable
@@ -229,9 +241,9 @@ export function SecurityDetailContent({ id, standalone = false }: { id: string; 
                     />
                   </CardContent>
                 </Card>
-              )}
+              </TabsContent>
 
-              {activeTab === "lots" && (
+              <TabsContent value="lots">
                 <Card>
                   <CardContent className="p-0">
                     <InvestmentLotsEditor
@@ -245,16 +257,27 @@ export function SecurityDetailContent({ id, standalone = false }: { id: string; 
                     />
                   </CardContent>
                 </Card>
-              )}
+              </TabsContent>
 
-              {activeTab === "news" && (
+              <TabsContent value="news">
                 <NewsPanel articles={newsData ?? []} isLoading={newsLoading} />
-              )}
-            </div>
+              </TabsContent>
+            </Tabs>
           </div>
 
           {/* Right column: holdings + overview + dividends */}
           <div className="space-y-6">
+            {(position || recent_transactions.length > 0) && (
+              <Link
+                to={`/holdings/${encodeURIComponent(id)}`}
+                className="block rounded-xl border bg-card p-3 text-sm font-medium text-primary transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                Your holding over time →
+                <span className="mt-0.5 block text-xs font-normal text-muted-foreground">
+                  Net contributions, change in value and dividends
+                </span>
+              </Link>
+            )}
             {position && position.by_account.length > 0 && (
               <div>
                 <ChartLabel>Holdings by Account</ChartLabel>
@@ -271,26 +294,14 @@ export function SecurityDetailContent({ id, standalone = false }: { id: string; 
             {dividends.lifetime > 0 && (
               <div>
                 <ChartLabel>Dividend Income</ChartLabel>
-                <Card>
-                  <CardContent className="p-0">
-                    <table className="w-full text-sm">
-                      <tbody className="divide-y">
-                        <tr>
-                          <td className="px-4 py-2.5 text-muted-foreground">YTD</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(dividends.ytd)}</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-2.5 text-muted-foreground">Last 12 months</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(dividends.last_12mo)}</td>
-                        </tr>
-                        <tr>
-                          <td className="px-4 py-2.5 text-muted-foreground">Lifetime</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(dividends.lifetime)}</td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </CardContent>
-                </Card>
+                <KeyValueTable
+                  mutedLabels
+                  rows={[
+                    { key: "ytd", label: "YTD", value: formatCurrency(dividends.ytd) },
+                    { key: "12mo", label: "Last 12 months", value: formatCurrency(dividends.last_12mo) },
+                    { key: "lifetime", label: "Lifetime", value: formatCurrency(dividends.lifetime) },
+                  ]}
+                />
               </div>
             )}
             {overview && <OverviewCard overview={overview} currentPrice={latestClose} />}
@@ -312,16 +323,6 @@ export function SecurityDetailContent({ id, standalone = false }: { id: string; 
   );
 }
 
-function OverviewRow({ label, value }: { label: string; value: React.ReactNode }) {
-  if (value == null || value === "—") return null;
-  return (
-    <tr>
-      <td className="px-4 py-2.5 text-muted-foreground">{label}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums">{value}</td>
-    </tr>
-  );
-}
-
 function OverviewCard({ overview, currentPrice }: { overview: SecurityOverview; currentPrice: number | null }) {
   const fmtPct = (n: number | null) => n != null ? `${(n * 100).toFixed(2)}%` : null;
   const fmtNum = (n: number | null, dp = 2) => n != null ? n.toFixed(dp) : null;
@@ -336,31 +337,27 @@ function OverviewCard({ overview, currentPrice }: { overview: SecurityOverview; 
       {overview.description && (
         <p className="mb-3 text-xs text-muted-foreground leading-relaxed line-clamp-4">{overview.description}</p>
       )}
-      <Card>
-        <CardContent className="p-0">
-          <table className="w-full text-sm">
-            <tbody className="divide-y">
-              <OverviewRow label="Market Cap"     value={formatCurrency(overview.market_cap, true)} />
-              <OverviewRow label="Revenue (TTM)"  value={formatCurrency(overview.revenue_ttm, true)} />
-              <OverviewRow label="P/E Ratio"      value={fmtNum(overview.pe_ratio)} />
-              <OverviewRow label="Forward P/E"    value={fmtNum(overview.forward_pe)} />
-              <OverviewRow label="EPS"            value={overview.eps != null ? formatCurrency(overview.eps) : null} />
-              <OverviewRow label="Beta"           value={fmtNum(overview.beta)} />
-              <OverviewRow label="52-Week Range"  value={range52w} />
-              <OverviewRow label="Div. Yield"     value={fmtPct(overview.dividend_yield)} />
-              <OverviewRow label="Analyst Target" value={overview.analyst_target_price != null ? formatCurrency(overview.analyst_target_price) : null} />
-              <OverviewRow label="Profit Margin"  value={fmtPct(overview.profit_margin)} />
-              <OverviewRow label="ROE"            value={fmtPct(overview.return_on_equity)} />
-              <OverviewRow
-                label="Shares Out."
-                value={overview.shares_outstanding != null
-                  ? formatCompactNumber(overview.shares_outstanding, 2)
-                  : null}
-              />
-            </tbody>
-          </table>
-        </CardContent>
-      </Card>
+      <KeyValueTable
+        mutedLabels
+        rows={[
+          { key: "cap",     label: "Market Cap",     value: formatCurrency(overview.market_cap, true) },
+          { key: "revenue", label: "Revenue (TTM)",  value: formatCurrency(overview.revenue_ttm, true) },
+          { key: "pe",      label: "P/E Ratio",      value: fmtNum(overview.pe_ratio) },
+          { key: "fpe",     label: "Forward P/E",    value: fmtNum(overview.forward_pe) },
+          { key: "eps",     label: "EPS",            value: overview.eps != null ? formatCurrency(overview.eps) : null },
+          { key: "beta",    label: "Beta",           value: fmtNum(overview.beta) },
+          { key: "range",   label: "52-Week Range",  value: range52w },
+          { key: "yield",   label: "Div. Yield",     value: fmtPct(overview.dividend_yield) },
+          { key: "target",  label: "Analyst Target", value: overview.analyst_target_price != null ? formatCurrency(overview.analyst_target_price) : null },
+          { key: "margin",  label: "Profit Margin",  value: fmtPct(overview.profit_margin) },
+          { key: "roe",     label: "ROE",            value: fmtPct(overview.return_on_equity) },
+          {
+            key: "shares",
+            label: "Shares Out.",
+            value: overview.shares_outstanding != null ? formatCompactNumber(overview.shares_outstanding, 2) : null,
+          },
+        ].filter((row) => row.value != null && row.value !== "—")}
+      />
       <Range52Bar low={overview.week_52_low} high={overview.week_52_high} current={currentPrice} />
       {(overview.sector || overview.industry) && (
         <p className="mt-2 text-xs text-muted-foreground">

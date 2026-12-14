@@ -8,7 +8,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
   // dist/ and coverage/ are build output — linting them reports offenses in
   // vendored istanbul scripts that no one can act on.
-  globalIgnores(['dist', 'coverage']),
+  globalIgnores(['dist', 'coverage', 'src/fog-ui']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [

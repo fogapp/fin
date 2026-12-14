@@ -74,7 +74,10 @@ module Alchemy
         return
       end
 
-      hash = "alchemy_gas_sweep:#{account.id}:#{security.id}:#{Date.current}:#{delta.round(8)}"
+      # One sweep row per pair and day, whatever the delta. The key used to
+      # include the delta, so a second run the same day against a slightly
+      # different observation booked the same gas again.
+      hash = "alchemy_gas_sweep:#{account.id}:#{security.id}:#{Date.current}"
       if InvestmentTransaction.exists?(source_row_hash: hash)
         result.skipped += 1
         return
@@ -96,9 +99,13 @@ module Alchemy
           cost_usd:         amount,
           local_currency:   "USD",
           description:      "Accumulated network fees",
-          source_row_hash:  hash
+          source_row_hash:  hash,
+          origin:           LedgerOrigin::SYSTEM
         )
       end
+      # Now, not when the queued rebuild gets to it: the next sweep measures
+      # drift from the position, and must find this row already counted.
+      Positions::Rebuild.call(account: account, security: security)
       result.swept += 1
     rescue ActiveRecord::RecordNotUnique
       result.skipped += 1

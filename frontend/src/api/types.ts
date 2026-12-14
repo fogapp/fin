@@ -74,6 +74,8 @@ export type RecentTransaction = Schemas["RecentTransaction"];
 
 export type DashboardData = Schemas["DashboardData"];
 
+export type DashboardPortfolioChart = Schemas["DashboardPortfolioChart"];
+
 export type NetWorthRange = Schemas["NetWorthRange"];
 
 export type NetWorthGroup = Schemas["NetWorthGroup"];
@@ -86,6 +88,8 @@ export type NetWorthChange = Schemas["NetWorthChange"];
 export type NetWorthStats = Schemas["NetWorthStats"];
 
 export type NetWorthAccountRow = Schemas["NetWorthAccountRow"];
+
+export type NetWorthAccountGroupRow = Schemas["NetWorthAccountGroupRow"];
 
 export type NetWorthLoanRow = Schemas["NetWorthLoanRow"];
 
@@ -152,6 +156,9 @@ export type AlphaVantageConfiguration = Schemas["ApiKeyConfiguration"];
 export type TiingoConfiguration = Schemas["ApiKeyConfiguration"];
 
 export type TickerSearchResult = Schemas["TickerSearchResult"];
+export type TickerSearchResults = Schemas["TickerSearchResults"];
+export type MarketHealth = Schemas["MarketHealth"];
+export type MarketHealthProblem = Schemas["MarketHealthProblem"];
 
 export type AlchemySyncFrequency = AlchemyConfiguration["sync_frequency"];
 
@@ -185,7 +192,12 @@ export type Account = Schemas["Account"];
  *  linked loan that only the index computes. */
 export type AccountWithStats = Schemas["AccountWithStats"];
 
+/** A named roll-up of accounts across institutions; views scoped to one take
+ *  its `id` as `account_group_id`. */
+export type AccountGroup = Schemas["AccountGroup"];
+
 export type CashTransaction = Schemas["CashTransaction"];
+export type TransactionLink = Schemas["TransactionLink"];
 
 export type BudgetKind = Schemas["BudgetKind"];
 
@@ -212,6 +224,12 @@ export type RecurringSeries = Schemas["RecurringSeries"];
 export type SubscriptionDetail = Schemas["SubscriptionDetail"];
 
 export type SubscriptionsSummary = Schemas["SubscriptionsSummary"];
+
+export type FeesData = Schemas["FeesData"];
+
+export type FeeKindSummary = Schemas["FeeKindSummary"];
+
+export type FeeItem = Schemas["FeeItem"];
 
 export type UpcomingCharge = Schemas["UpcomingCharge"];
 
@@ -307,17 +325,30 @@ export type MarketNewsItem = Schemas["MarketNewsItem"];
 
 export type MarketSummaryData = Schemas["MarketSummaryData"];
 
-// ── Portfolio performance (TWR / XIRR) ───────────────────────────────────────
+// ── Portfolio performance (TWR / XIRR, volatility and drawdowns) ─────────────
 
 export type PortfolioPerformanceData = Schemas["PortfolioPerformanceData"];
+
+export type RiskMetrics = Schemas["RiskMetrics"];
+
+export type BenchmarkPerformance = Schemas["BenchmarkPerformance"];
 
 export type SecurityOverview = Schemas["SecurityOverview"];
 
 export type SecurityDetail = Schemas["SecurityDetail"];
+export type SecurityHolding = Schemas["SecurityHolding"];
+export type HoldingHistory = Schemas["HoldingHistory"];
 
 export type Position = Schemas["Position"];
 
 export type PortfolioData = Schemas["PortfolioData"];
+
+export type AllocationData = Schemas["AllocationData"];
+export type AllocationClass = Schemas["AllocationClass"];
+export type AllocationTargetEntry = Schemas["AllocationTargetEntry"];
+export type RebalancePlan = Schemas["RebalancePlan"];
+export type RebalanceTrade = Schemas["RebalanceTrade"];
+export type RebalanceLot = Schemas["RebalanceLot"];
 
 export type TopSecurity = Schemas["TopSecurity"];
 
@@ -450,7 +481,6 @@ export type NotificationSeverity = AppNotification["severity"];
 
 export type AppNotification = Schemas["AppNotification"];
 
-export type NetWorthProjectionData = Schemas["NetWorthProjectionData"];
 
 export type ReviewRankedRow = Schemas["ReviewRankedRow"];
 
@@ -559,3 +589,46 @@ export type StatBreakdownRow = Schemas["StatBreakdownRow"];
 export type StatBreakdown = Schemas["StatBreakdown"];
 
 export type StatDetailData = Schemas["StatDetailData"];
+
+// ── Planning: retirement / FIRE and savings goals ────────────────────────────
+
+export type RetirementProjection = Schemas["RetirementProjection"];
+
+export type RetirementAssumptions = Schemas["RetirementAssumptions"];
+
+export type RetirementMember = Schemas["RetirementMember"];
+
+export type RetirementSeriesPoint = Schemas["RetirementSeriesPoint"];
+
+export type SavingsGoal = Schemas["SavingsGoal"];
+
+export type SavingsGoalAccount = Schemas["SavingsGoalAccount"];
+
+export type SavingsGoalStatus = SavingsGoal["status"];
+
+export type SavingsGoalAllocation = SavingsGoalAccount["allocation"];
+
+/** PUT /planning/retirement — null spending/contribution follow the trailing twelve months. */
+export interface RetirementPlanPayload {
+  annual_spending: number | null;
+  annual_contribution: number | null;
+  withdrawal_rate: number;
+  expected_real_return: number;
+  return_volatility: number;
+  target_retirement_age: number;
+  include_home_equity: boolean;
+  members: { name: string; birth_year: number }[];
+}
+
+/** POST/PATCH /planning/goals — `accounts` replaces the goal's links. */
+export interface SavingsGoalPayload {
+  name: string;
+  target_amount: number;
+  target_date: string | null;
+  accounts: {
+    account_id: string;
+    allocation: SavingsGoalAllocation;
+    fixed_amount: number | null;
+    share_percent: number | null;
+  }[];
+}

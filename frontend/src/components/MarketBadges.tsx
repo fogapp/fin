@@ -1,5 +1,5 @@
 import { cn } from "@/lib/utils";
-import { instrumentClassLabel, priceSourceLabel, priceAgeDays, type StalenessPrice } from "@/lib/marketData";
+import { instrumentClassLabel, priceSourceLabel, priceAgeDays, priceIsStale, type StalenessPrice } from "@/lib/marketData";
 import type { InstrumentClass } from "@/api/types";
 
 export function InstrumentClassChip({ instrumentClass }: { instrumentClass: InstrumentClass }) {
@@ -10,13 +10,18 @@ export function InstrumentClassChip({ instrumentClass }: { instrumentClass: Inst
   );
 }
 
-/** Price-age badge: amber past 5 days old, red at 10+, hidden when fresher —
- *  weekends and market holidays make a couple of days of EOD age normal.
- *  Title carries the provider name. Matches the backend's > 5 stale count. */
-export function StalenessBadge({ price, className }: { price: StalenessPrice | null; className?: string }) {
-  if (!price) return null;
+/** Price-age badge, hidden while the price is current. A price is stale once
+ *  it has missed two trading sessions (two calendar days for crypto) — a
+ *  weekend or a holiday in front of the last close is normal, a missed sync
+ *  is not, and the old five-calendar-day allowance hid most of a week of
+ *  them. Amber at first, red from ten days. Title carries the provider. */
+export function StalenessBadge({ price, instrumentClass, className }: {
+  price: StalenessPrice | null;
+  instrumentClass?: InstrumentClass;
+  className?: string;
+}) {
+  if (!price || !priceIsStale(price, instrumentClass)) return null;
   const age = priceAgeDays(price);
-  if (age <= 5) return null;
 
   return (
     <span

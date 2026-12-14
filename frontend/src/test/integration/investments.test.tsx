@@ -189,6 +189,30 @@ const BENCHMARK_SPY: BenchmarkEntry = {
   syncing: false,
 };
 
+// The household's performance over the chart period. The real endpoint
+// always carries `risk`, `drawdown_series` and `benchmarks`.
+const PERFORMANCE = {
+  from: "2025-06-30",
+  to: "2026-06-30",
+  start_value: 220_000,
+  end_value: 250_000,
+  net_external_flows: 10_000,
+  twr_pct: 8.4,
+  twr_annualized_pct: 8.4,
+  xirr_pct: 8.1,
+  risk: {
+    volatility_pct: 14.2,
+    max_drawdown: { pct: -9.6, peak_date: "2026-02-18", trough_date: "2026-04-08", recovery_date: "2026-05-27" },
+    current_drawdown_pct: -1.3,
+  },
+  drawdown_series: [
+    { date: "2026-02-18", pct: 0 },
+    { date: "2026-04-08", pct: -9.6 },
+    { date: "2026-05-27", pct: 0 },
+  ],
+  benchmarks: [],
+};
+
 function mockInvestmentRoutes(overrides: Record<string, unknown> = {}) {
   apiMock.get.mockImplementation(async (path: string) => {
     if (path in overrides) return overrides[path] as never;
@@ -204,6 +228,7 @@ function mockInvestmentRoutes(overrides: Record<string, unknown> = {}) {
     if (path === "/cost_basis") return COST_BASIS as never;
     if (path === "/benchmarks") return BENCHMARKS as never;
     if (path === "/benchmarks/SPY") return BENCHMARK_SPY as never;
+    if (path.startsWith("/portfolio/performance")) return PERFORMANCE as never;
     return [] as never;
   });
 }
@@ -247,12 +272,12 @@ describe("Investments: portfolio (default section)", () => {
 });
 
 describe("Investments: section switching", () => {
-  it("switches to Buys via the sidebar nav and fetches /buys", async () => {
+  it("switches to Buys via the section tabs and fetches /buys", async () => {
     renderApp({ initialPath: "/investments", initialToken: "tok" });
     await screen.findByRole("heading", { name: "Portfolio" });
     expect(apiMock.get).not.toHaveBeenCalledWith("/buys");
 
-    fireEvent.click(screen.getByRole("button", { name: "Buys" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Buys" }), { button: 0, ctrlKey: false });
 
     expect(await screen.findByRole("heading", { name: "Buys" })).toBeInTheDocument();
     expect(apiMock.get).toHaveBeenCalledWith("/buys");
@@ -452,9 +477,9 @@ describe("Investments: cost basis section", () => {
 
     // Filter tabs carry the summary counts (label + count span concatenate
     // in the accessible name: "All2")
-    expect(screen.getByRole("tab", { name: "All2" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Complete1" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Gaps1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Complete1" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Gaps1" })).toBeInTheDocument();
 
     // Position rows
     expect(screen.getByText("AAPL")).toBeInTheDocument();
@@ -469,15 +494,27 @@ describe("Investments: cost basis section", () => {
     renderApp({ initialPath: "/investments#section=cost_basis", initialToken: "tok" });
     await screen.findByText("MSFT");
 
-    fireEvent.click(screen.getByRole("tab", { name: "Complete1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Complete1" }));
 
     expect(screen.getByText("AAPL")).toBeInTheDocument();
     expect(screen.queryByText("MSFT")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Gaps1" }));
+    fireEvent.click(screen.getByRole("button", { name: "Gaps1" }));
 
     expect(screen.getByText("MSFT")).toBeInTheDocument();
     expect(screen.queryByText("AAPL")).not.toBeInTheDocument();
+  });
+
+  it("opens a position's lots from a focusable control, not only a row click", async () => {
+    renderApp({ initialPath: "/investments#section=cost_basis", initialToken: "tok" });
+    await screen.findByText("AAPL");
+
+    const [toggle] = screen.getAllByRole("button", { name: "Show details" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+
+    expect(await screen.findByRole("button", { name: /Add lot/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
   });
 
   it("shows an empty state when there are no positions", async () => {
@@ -533,7 +570,7 @@ describe("Investments: portfolio performance", () => {
     fireEvent.focus(input);
 
     // Inline spans concatenate in the accessible name: "SPYS&P 500"
-    fireEvent.click(await screen.findByRole("button", { name: /SPY.*S&P 500/ }));
+    fireEvent.click(await screen.findByRole("option", { name: /SPY.*S&P 500/ }));
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith("/benchmarks/SPY");

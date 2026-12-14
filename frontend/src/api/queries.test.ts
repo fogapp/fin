@@ -42,6 +42,9 @@ describe("queries — thin wrappers (path + queryKey)", () => {
     [ "cashflow",             queries.cashflow(),            ["cashflow", { from: null, to: null, account_id: null, tag_id: null, exclude_tag_ids: null, category_id: null, merchant_id: null, dimension: null }],  "/cashflow"    ],
     [ "subscriptions",        queries.subscriptions(),       ["subscriptions", "list", "active"], "/subscriptions?status=active" ],
     [ "costBasis",            queries.costBasis(),           ["cost_basis"],          "/cost_basis"  ],
+    [ "allocation",           queries.allocation(),          ["allocation"],          "/allocation"  ],
+    [ "rebalancePlan",        queries.rebalancePlan(),       ["allocation", "plan", 0], "/allocation/plan" ],
+    [ "rebalancePlan cash",   queries.rebalancePlan(2500),   ["allocation", "plan", 2500], "/allocation/plan?new_cash=2500" ],
     [ "securities",           queries.securities(),          ["securities"],          "/market"      ],
     [ "benchmarks",           queries.benchmarks(),          ["benchmarks"],          "/benchmarks"  ],
   ])("%s hits %s with stable queryKey", async (_name, q: { queryKey: readonly unknown[]; queryFn: (ctx: never) => unknown }, key, path) => {
@@ -107,6 +110,13 @@ describe("queries — conditional query strings", () => {
   it("dashboard(42) includes ?broker_id=42", async () => {
     await queries.dashboard(42).queryFn({} as never);
     expect(apiMock.get).toHaveBeenCalledWith("/dashboard?broker_id=42");
+  });
+
+  it("dashboardPortfolioChart() asks the chart endpoint, with the broker when given", async () => {
+    await queries.dashboardPortfolioChart().queryFn({} as never);
+    expect(apiMock.get).toHaveBeenCalledWith("/dashboard/portfolio_chart");
+    await queries.dashboardPortfolioChart(42).queryFn({} as never);
+    expect(apiMock.get).toHaveBeenCalledWith("/dashboard/portfolio_chart?broker_id=42");
   });
 
   it("transactions({}) omits the query string entirely", async () => {

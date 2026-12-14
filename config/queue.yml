@@ -2,40 +2,46 @@ default: &default
   dispatchers:
     - polling_interval: 1
       batch_size: 500
+  # Two worker processes, not one per pool: every Solid Queue process holds
+  # its own polling and heartbeat connections on the shared Postgres cluster
+  # (plus one per busy thread) and its own booted Rails. A worker claims from
+  # its queues in the order listed, so each list is a priority order.
+  #
+  # Solid Queue has no queue exclusion, so the workers list the app queues
+  # explicitly instead of "*" — a job enqueued to a queue missing from this
+  # file will never run. Add new queue names here.
+  #
+  # Each MUST be a YAML list. Solid Queue does not split a comma-separated
+  # string (that is a Sidekiq-ism): "default,workflows" is matched as a
+  # single literal queue name, so the worker claims nothing and every
+  # default/workflows job silently piles up unprocessed.
   workers:
-    # Solid Queue has no queue exclusion, so this worker lists the app queues
-    # explicitly instead of "*" — a job enqueued to a queue missing from this
-    # file will never run. Add new queue names here.
-    #
-    # This MUST be a YAML list. Solid Queue does not split a comma-separated
-    # string (that is a Sidekiq-ism): "default,workflows" is matched as a
-    # single literal queue name, so the worker claims nothing and every
-    # default/workflows job silently piles up unprocessed.
+    # fast — workflow ticks, notifications, syncs and sweeps.
     - queues: [ default, workflows ]
       threads: 3
       processes: <%= ENV.fetch("JOB_CONCURRENCY", 1) %>
       polling_interval: 0.1
-    # Both of these queues run slow, sleep-heavy jobs: market-price sync paces
-    # provider calls with in-thread sleeps (minutes per run), and on-chain
-    # history backfill loops pages with courtesy sleeps for many minutes on
-    # deep wallets. The point of splitting them out is keeping them off the
-    # main pool so they can't starve workflow ticks, notifications and syncs —
-    # they share one process with a thread each because a whole extra booted
-    # Rails process costs ~57 MB RSS and buys nothing beyond that isolation.
-    # They can now delay each other, which is fine: both are daily/periodic
-    # background refreshes with no latency requirement.
-    - queues: [ market_data, backfill ]
-      threads: 2
+    # heavy — kept off the fast pool so these can't starve workflow ticks,
+    # notifications and syncs:
+    #   backup      — fog-backup/2 artifact production: a full pg_dump + tar,
+    #                 one at a time (its limits_concurrency). First, so a
+    #                 backup fog is waiting on goes next whenever a thread
+    #                 frees, ahead of any market-data or backfill backlog.
+    #                 It no longer has a thread to itself: with all three
+    #                 busy it waits for the shortest of them to finish.
+    #   market_data — market-price sync paces provider calls with in-thread
+    #                 sleeps (minutes per run).
+    #   backfill    — on-chain history backfill loops pages with courtesy
+    #                 sleeps; each run is bounded and self-chains.
+    # These can delay each other, which is fine: market data and backfill are
+    # daily/periodic background refreshes with no latency requirement. Three
+    # threads is what the two old pools had between them. Each worker needs
+    # threads + polling + heartbeat connections from the database pool (see
+    # config/database.yml), well inside it.
+    - queues: [ backup, market_data, backfill ]
+      threads: 3
       processes: 1
       polling_interval: 1
-    # fog-backup/2 artifact production: a full pg_dump + tar, one at a time.
-    # Its own queue so a backup fog is waiting on can't sit behind a
-    # market-data backfill (and per the rule above: unlisted queues never
-    # run).
-    - queues: [ backup ]
-      threads: 1
-      processes: 1
-      polling_interval: 5
 
 development:
   <<: *default

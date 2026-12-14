@@ -10,10 +10,10 @@ import {
 } from "../shell";
 
 export function PortfolioValueWidget({ showEmpty }: WidgetProps) {
-  const { data, isLoading } = useQuery(queries.dashboard());
+  const { data, isLoading } = useQuery(queries.dashboardPortfolioChart());
   const points = useMemo(
-    () => Object.entries(data?.portfolio_chart ?? {}).map(([date, value]) => ({ date, value })),
-    [data?.portfolio_chart],
+    () => Object.entries(data?.series ?? {}).map(([date, value]) => ({ date, value })),
+    [data?.series],
   );
 
   if (isLoading) return <WidgetSkeleton />;
@@ -25,7 +25,7 @@ export function PortfolioValueWidget({ showEmpty }: WidgetProps) {
 
   return (
     <WidgetShell title="Portfolio Value" to="/investments">
-      <LineChart data={points} series={[{ key: "value", label: "Portfolio" }]} xKey="date" height={160} area />
+      <LineChart data={points} series={[{ key: "value", label: "Portfolio" }]} xKey="date" height={160} area yDomain="fit" />
     </WidgetShell>
   );
 }

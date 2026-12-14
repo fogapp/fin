@@ -12,6 +12,7 @@ class SystemAuditJob < ApplicationJob
     Audits::DuplicateHoldings,
     Audits::SecurityConversions,
     Audits::InvestmentTransactions,
+    Audits::DuplicateTransactions,
     Audits::Imports,
     Audits::FailedJobs
   ].freeze

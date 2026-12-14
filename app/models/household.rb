@@ -20,6 +20,7 @@ class Household < ApplicationRecord
   has_many :recurring_series,        dependent: :destroy
   has_many :recurring_occurrences,   dependent: :destroy
   has_many :saved_views,             dependent: :destroy
+  has_many :account_groups,          dependent: :destroy
   has_many :plaid_items,             dependent: :destroy
   has_many :plaid_accounts,          dependent: :destroy
   has_many :plaid_configurations,    dependent: :destroy

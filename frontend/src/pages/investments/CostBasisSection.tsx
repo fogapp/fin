@@ -1,7 +1,6 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronRight } from "lucide-react";
 import { queries } from "@/api/queries";
 import { InvestmentLotsEditor } from "@/components/InvestmentLotsEditor";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -9,12 +8,13 @@ import { ErrorState } from "@/components/PageState";
 import { StatRibbon } from "@/components/StatRibbon";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { holdingDisplayName, holdingSubtitle } from "@/components/holdings/types";
 import { formatCurrency, cn, moneyColor } from "@/lib/utils";
 import { SectionLoading } from "./SectionLayout";
 import type { CostBasisLot, CostBasisPosition } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
 
 type Filter = "all" | "complete" | "gaps";
 
@@ -53,7 +53,6 @@ export function CostBasisSection() {
   const { data, isLoading, refetch } = useQuery(queries.costBasis());
   const { data: accounts = [] } = useQuery(queries.accounts());
   const [filter, setFilter] = useState<Filter>("all");
-  const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
   // Local lot overrides so the expanded editor stays responsive without a full refetch
   const [lotOverrides, setLotOverrides] = useState<Map<string, CostBasisLot[]>>(new Map());
 
@@ -74,21 +73,54 @@ export function CostBasisSection() {
     { value: "gaps" as const,     label: "Gaps",     count: summary.partial + summary.unknown },
   ];
 
-  function toggleExpand(securityId: string) {
-    setExpandedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(securityId)) next.delete(securityId);
-      else next.add(securityId);
-      return next;
-    });
-  }
-
   function handleLotsChanged(securityId: string, lots: CostBasisLot[]) {
     setLotOverrides((prev) => new Map(prev).set(securityId, lots));
     invalidate(qc, keys.costBasis, queries.investmentLots(securityId).queryKey, keys.portfolio);
   }
 
-  const TOTAL_COLS = 8;
+  const columns: Column<CostBasisPosition>[] = [
+    {
+      key: "security",
+      header: "Security",
+      cell: (p) => {
+        const name = (
+          <>
+            <p className="max-w-40 truncate font-medium">{holdingDisplayName(p) ?? "—"}</p>
+            <p className="max-w-40 truncate text-xs text-muted-foreground">{holdingSubtitle(p)}</p>
+          </>
+        );
+        return p.ticker ? (
+          <button
+            type="button"
+            onClick={() => navigate(`/holdings/${encodeURIComponent(p.ticker!)}`)}
+            className="block w-fit rounded text-left hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {name}
+          </button>
+        ) : (
+          <div className="w-fit">{name}</div>
+        );
+      },
+    },
+    { key: "quantity", header: "Quantity", numeric: true, cell: (p) => p.current_quantity.toLocaleString() },
+    { key: "value", header: "Market Value", numeric: true, cellClassName: "font-medium", cell: (p) => formatCurrency(p.current_value) },
+    {
+      key: "basis",
+      header: "Cost Basis",
+      numeric: true,
+      cellClassName: "text-muted-foreground",
+      cell: (p) => (p.computed_cost_basis !== null ? formatCurrency(p.computed_cost_basis) : "—"),
+    },
+    {
+      key: "gl",
+      header: "Unrealized G/L",
+      numeric: true,
+      cellClassName: (p) => (p.unrealized_gl === null ? "text-muted-foreground" : moneyColor(p.unrealized_gl)),
+      cell: (p) => (p.unrealized_gl !== null ? formatCurrency(p.unrealized_gl) : "—"),
+    },
+    { key: "coverage", header: "Coverage", align: "right", cell: (p) => <CoverageCell position={p} /> },
+    { key: "status", header: "Status", align: "right", cell: (p) => <StatusBadge status={p.status} /> },
+  ];
 
   return (
     <div className="flex flex-col">
@@ -102,92 +134,28 @@ export function CostBasisSection() {
       ]} />
 
       <div className="space-y-4 p-6">
-        <Tabs<Filter> value={filter} onChange={setFilter} options={filterTabs} />
+        <Segmented<Filter> value={filter} onChange={setFilter} options={filterTabs} />
 
         <Card>
           <CardContent className="p-0">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[700px] text-sm">
-                <thead>
-                  <tr className="border-b text-xs text-muted-foreground">
-                    <th className="w-6 pl-3 pr-0 py-2.5" />
-                    <th className="px-4 py-2.5 text-left font-medium">Security</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Quantity</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Market Value</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Cost Basis</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Unrealized G/L</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Coverage</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {filtered.map((p) => {
-                    const gl = p.unrealized_gl;
-                    const expanded = expandedIds.has(p.security_id);
-                    const lots = lotOverrides.get(p.security_id) ?? p.lots;
-
-                    return (
-                      <Fragment key={p.security_id}>
-                        <tr
-                          onClick={() => toggleExpand(p.security_id)}
-                          className="cursor-pointer transition-colors hover:bg-muted/40"
-                        >
-                          <td className="w-6 pl-3 pr-0 py-2.5">
-                            <ChevronRight
-                              size={14}
-                              className={cn("text-muted-foreground transition-transform", expanded && "rotate-90")}
-                            />
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <div
-                              className={cn("w-fit", p.ticker && "cursor-pointer hover:underline")}
-                              onClick={(e) => { if (p.ticker) { e.stopPropagation(); navigate(`/market/${p.ticker}`); } }}
-                            >
-                              <p className="max-w-40 truncate font-medium">{holdingDisplayName(p) ?? "—"}</p>
-                              <p className="text-xs text-muted-foreground truncate max-w-40">{holdingSubtitle(p)}</p>
-                            </div>
-                          </td>
-                          <td className="px-4 py-2.5 text-right tabular-nums">{p.current_quantity.toLocaleString()}</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums font-medium">{formatCurrency(p.current_value)}</td>
-                          <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
-                            {p.computed_cost_basis !== null ? formatCurrency(p.computed_cost_basis) : "—"}
-                          </td>
-                          <td className={cn(
-                            "px-4 py-2.5 text-right tabular-nums",
-                            gl === null ? "text-muted-foreground" : moneyColor(gl)
-                          )}>
-                            {gl !== null ? formatCurrency(gl) : "—"}
-                          </td>
-                          <td className="px-4 py-2.5 text-right"><CoverageCell position={p} /></td>
-                          <td className="px-4 py-2.5 text-right"><StatusBadge status={p.status} /></td>
-                        </tr>
-                        {expanded && (
-                          <tr>
-                            <td colSpan={TOTAL_COLS} className="p-0">
-                              <InvestmentLotsEditor
-                                securityId={p.security_id}
-                                lots={lots}
-                                accounts={accounts}
-                                onChanged={(next) => handleLotsChanged(p.security_id, next)}
-                              />
-                            </td>
-                          </tr>
-                        )}
-                      </Fragment>
-                    );
-                  })}
-                  {filtered.length === 0 && (
-                    <tr>
-                      <td colSpan={TOTAL_COLS} className="px-4 py-8 text-center text-muted-foreground">
-                        {filter === "complete" && "No positions with complete cost basis data"}
-                        {filter === "gaps" && "No positions with coverage gaps — great!"}
-                        {filter === "all" && "No positions found"}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              caption="Cost basis by position"
+              columns={columns}
+              rows={filtered}
+              rowKey={(p) => p.security_id}
+              detail={(p) => (
+                <InvestmentLotsEditor
+                  securityId={p.security_id}
+                  lots={lotOverrides.get(p.security_id) ?? p.lots}
+                  accounts={accounts}
+                  onChanged={(next) => handleLotsChanged(p.security_id, next)}
+                />
+              )}
+              empty="No positions found"
+              filtered={filter !== "all"}
+              noMatch={filter === "complete" ? "No positions with complete cost basis data" : "No positions with coverage gaps — great!"}
+              tableClassName="min-w-[700px]"
+            />
           </CardContent>
         </Card>
       </div>

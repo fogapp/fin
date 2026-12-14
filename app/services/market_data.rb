@@ -4,6 +4,11 @@
 # Constants live here so Zeitwerk loads them regardless of which service file
 # is touched first.
 module MarketData
+  # A provider answered a candle request with no rows. Not a transport
+  # failure: the provider doesn't price this instrument (a delisted ticker,
+  # an airdropped token), so it counts toward disabling the link.
+  class NoDataError < StandardError; end
+
   # Curated benchmarks kept fresh even when not held or watched. The sync
   # scheduler reads the tickers; the benchmarks endpoint and market summary
   # read the labels.

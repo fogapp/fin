@@ -122,9 +122,11 @@ RSpec.describe "Accounts & Brokers", type: :request do
           create(:plaid_account, account: account)
           create(:cash_transaction, :bank, :debit, account: account)
           create(:loan, account: account)
+          AccountGroups::Save.call(AccountGroup.new, name: "Joint", account_ids: [ account.id ])
         end
         run_test! do |response|
           expect(response.parsed_body.first).to include("linked_loan_id" => be_present, "plaid_item_id" => be_present)
+          expect(response.parsed_body.first["account_groups"]).to contain_exactly(include("name" => "Joint"))
         end
       end
     end

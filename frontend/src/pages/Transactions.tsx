@@ -5,14 +5,14 @@ import { ResponsiveTransactionView as TransactionTable } from "@/components/Tran
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent } from "@/components/ui/card";
 import { ErrorState } from "@/components/PageState";
-import type { ActiveFilter } from "@/components/FilterBar";
+import type { Condition } from "@/fog-ui/fog/table-engine";
+import { toCondition } from "@/lib/transactionTable";
 
-/** Chart drill-down URL params → visible FilterBar pills. */
-function filtersFromSearchParams(params: URLSearchParams): ActiveFilter[] {
-  const filters: ActiveFilter[] = [];
-  let key = 0;
+/** Chart drill-down URL params → visible filter pills. */
+function filtersFromSearchParams(params: URLSearchParams): Condition[] {
+  const filters: Condition[] = [];
   const push = (field: string, operator: string, value: string | null) => {
-    if (value) filters.push({ _key: ++key, field, operator, value });
+    if (value) filters.push(toCondition({ field, operator, value }));
   };
   push("transaction_date", "gte", params.get("start_date"));
   push("transaction_date", "lte", params.get("end_date"));
@@ -25,7 +25,7 @@ function filtersFromSearchParams(params: URLSearchParams): ActiveFilter[] {
 export function Transactions() {
   const [searchParams] = useSearchParams();
   const urlFilters = useMemo(() => filtersFromSearchParams(searchParams), [searchParams]);
-  // tag/excluded-tags/account/category-group have no FilterBar pill — they scope the query
+  // tag/excluded-tags/account/category-group have no filter pill — they scope the query
   // server-side.
   const serverFilters = useMemo(() => {
     const f: Record<string, string> = {};

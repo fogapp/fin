@@ -16,8 +16,8 @@ module Api
         securities  = household_securities.order(:ticker, :name).to_a
         ids         = securities.map(&:id)
 
-        # Batched DISTINCT ON reads instead of per-security lookups. Adjusted
-        # closes, so a split inside the year can't fake a YTD crash.
+        # Batched reads instead of per-security lookups. Adjusted closes, so
+        # a split inside the year can't fake a YTD crash.
         quotes = InstrumentQuote.where(security_id: ids).index_by(&:security_id)
         latest_closes     = ::MarketData::PriceSeries.edge_closes_by_security(ids)
         year_start_closes = ::MarketData::PriceSeries.edge_closes_by_security(ids, on_or_after: ytd_from)
@@ -28,11 +28,17 @@ module Api
           latest_date, latest_close = latest_closes[s.id]
           year_start_price = year_start_closes[s.id]&.last
 
-          ytd_change = if latest_close && year_start_price && year_start_price > 0
-            ((latest_close.to_f - year_start_price.to_f) / year_start_price.to_f * 100).round(2)
+          # The spot quote is the price only while it is at least as fresh as
+          # the newest close — a feed that stopped must not shadow the closes
+          # still arriving (same rule as PriceSeries.latest_quote).
+          quote = quotes[s.id]
+          quote = nil if quote && latest_date && quote.as_of.to_date < latest_date
+          current_price = quote ? quote.price : latest_close
+
+          ytd_change = if current_price && year_start_price && year_start_price > 0
+            ((current_price.to_f - year_start_price.to_f) / year_start_price.to_f * 100).round(2)
           end
 
-          quote = quotes[s.id]
           price_payload = if quote
             { date: quote.as_of.to_date.to_s, close: quote.price.to_f,
               source: quote.source, age_days: ((Time.current - quote.as_of) / 1.day).floor }
@@ -154,10 +160,17 @@ module Api
         }
       end
 
+      # GET /market/:ticker/holding — see Valuation::HoldingHistory.
+      sig { returns(T::Hash[Symbol, T.untyped]) }
+      def holding
+        security = ::Security.find_by_param!(params[:id].to_s)
+        serialize(security).merge(history: ::Valuation::HoldingHistory.new(security).call)
+      end
+
       # GET /securities/:ticker/news — the 50 most recent stored articles.
       sig { returns(T::Array[T::Hash[Symbol, T.untyped]]) }
       def news
-        security = ::Security.find_by!(ticker: params[:id].to_s.upcase)
+        security = ::Security.find_by_param!(params[:id].to_s)
         security.news_articles.recent.limit(50).map { |a|
           {
             title:           a.title,
@@ -187,21 +200,12 @@ module Api
 
       private
 
-      # Securities carry no household_id, so the market list is the ones this
-      # household holds (ledger or snapshots), watches, or benchmarks against
-      # — the same scoping search uses. Listing every row in the table would
-      # show (and price) other households' holdings. EXISTS subqueries keep
-      # HouseholdScoped's default_scope on each side.
+      # The market list: what this household holds, watches or benchmarks
+      # against. Listing every row in the table would show (and price) other
+      # households' holdings.
       sig { returns(T.untyped) }
       def household_securities
-        traded   = InvestmentTransaction.where("investment_transactions.security_id = securities.id")
-        snapshot = PositionSnapshot.where("position_snapshots.security_id = securities.id")
-        watched  = SecurityWatch.where("security_watches.security_id = securities.id")
-
-        ::Security.where(traded.arel.exists)
-                  .or(::Security.where(snapshot.arel.exists))
-                  .or(::Security.where(watched.arel.exists))
-                  .or(::Security.where(ticker: ::MarketData::BENCHMARK_TICKERS))
+        ::Security.tracked_by_household
       end
 
       # Optional ?from= windows the query; either way the payload is

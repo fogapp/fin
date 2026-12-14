@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 import { WIDGET_CATEGORIES, WIDGET_MAP, WIDGETS, type WidgetDef } from "./registry";
+import { Hint } from "@/fog-ui/fog/hint";
 
 interface Props {
   open: boolean;
@@ -160,15 +161,17 @@ function SortableRow({ widget, onRemove, isPreviewed, onPreview }: {
         isDragging && "relative z-10 bg-accent shadow-sm",
       )}
     >
-      <button
-        type="button"
-        {...attributes}
-        {...listeners}
-        aria-label={`Reorder ${widget.title}`}
-        className="cursor-grab touch-none rounded p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:cursor-grabbing"
-      >
-        <GripVertical size={14} />
-      </button>
+      <Hint text="Drag to reorder">
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          aria-label={`Reorder ${widget.title}`}
+          className="cursor-grab touch-none rounded p-1 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary active:cursor-grabbing"
+        >
+          <GripVertical size={14} />
+        </button>
+      </Hint>
       <Checkbox checked onChange={onRemove} aria-label={widget.title} />
       <RowLabel widget={widget} onPreview={onPreview} />
     </li>

@@ -100,7 +100,8 @@ RSpec.describe "Api::V1::Securities", type: :request do
       results = [ { ticker: "NVDA", name: "NVIDIA Corporation", security_type: "Equity",
                     region: "United States", currency: "USD", match_score: 1.0,
                     instrument_class: "equity" } ]
-      search = instance_double(Instruments::TickerSearch, call: results)
+      search = instance_double(Instruments::TickerSearch,
+                               call: Instruments::TickerSearch::Result.new(results: results, status: "ok"))
       allow(Instruments::TickerSearch).to receive(:new).and_return(search)
 
       get "/api/v1/market/search", params: { q: "NVDA" }, headers: auth_headers
@@ -116,10 +117,19 @@ RSpec.describe "Api::V1::Securities", type: :request do
 
     it "returns an empty result set when the search finds nothing" do
       allow(Instruments::TickerSearch).to receive(:new)
-        .and_return(instance_double(Instruments::TickerSearch, call: []))
+        .and_return(instance_double(Instruments::TickerSearch,
+                                    call: Instruments::TickerSearch::Result.new(results: [], status: "ok")))
 
       get "/api/v1/market/search", params: { q: "ZZZZZZ" }, headers: auth_headers
-      expect(response.parsed_body).to eq("results" => [])
+      expect(response.parsed_body).to eq("results" => [], "status" => "ok")
+    end
+
+    it "says so when no search provider is configured, instead of an empty list that reads as no match" do
+      allow(CoinGecko::Client).to receive(:new).and_return(instance_double(CoinGecko::Client, search_coins: []))
+
+      get "/api/v1/market/search", params: { q: "NVDA" }, headers: auth_headers
+
+      expect(response.parsed_body).to eq("results" => [], "status" => "unconfigured")
     end
   end
 
@@ -140,7 +150,7 @@ RSpec.describe "Api::V1::Securities", type: :request do
 
     it "falls back to equity for unrecognized instrument classes" do
       post "/api/v1/market/watch",
-           params: { ticker: "HACK", instrument_class: "crypto" },
+           params: { ticker: "HACK", instrument_class: "bond" },
            headers: auth_headers, as: :json
 
       expect(response).to have_http_status(:ok)
@@ -350,6 +360,179 @@ RSpec.describe "Api::V1::Securities", type: :request do
       row = response.parsed_body.find { |s| s["ticker"] == "AAPL" }
       expect(row["day_change_pct"]).to eq(1.0)
       expect(row["spark"]).to eq([ 200.0, 202.0 ])
+    end
+  end
+
+  describe "tickers with a dot (share classes)" do
+    let!(:security) { create(:security, ticker: "BRK.B", name: "Berkshire Hathaway B", watched: true) }
+
+    it "reads the whole ticker as the id, not .B as a response format" do
+      get "/api/v1/market/BRK.B", headers: auth_headers
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body["ticker"]).to eq("BRK.B")
+
+      get "/api/v1/market/BRK.B/candles", headers: auth_headers
+      expect(response).to have_http_status(:ok)
+
+      get "/api/v1/market/BRK.B/news", headers: auth_headers
+      expect(response).to have_http_status(:ok)
+
+      delete "/api/v1/market/BRK.B/unwatch", headers: auth_headers
+      expect(response).to have_http_status(:no_content)
+      expect(security.reload.watched_by?(token.household)).to be false
+    end
+  end
+
+  describe "securities without a ticker" do
+    it "unwatches, refreshes and lists news by id, like the detail endpoint" do
+      security = create(:security, ticker: nil, name: "Private Fund", watched: true)
+      allow(AlphaVantage).to receive(:configured?).and_return(true)
+
+      get "/api/v1/market/#{security.id}/news", headers: auth_headers
+      expect(response).to have_http_status(:ok)
+
+      post "/api/v1/market/#{security.id}/refresh", headers: auth_headers
+      expect(response).to have_http_status(:ok)
+
+      delete "/api/v1/market/#{security.id}/unwatch", headers: auth_headers
+      expect(response).to have_http_status(:no_content)
+    end
+  end
+
+  describe "POST /api/v1/market/watch validation of hand-typed tickers" do
+    def stub_lookup(match:, status: "ok")
+      search = instance_double(Instruments::TickerSearch,
+                               lookup: Instruments::TickerSearch::Lookup.new(match: match, status: status))
+      allow(Instruments::TickerSearch).to receive(:new).and_return(search)
+      search
+    end
+
+    it "refuses a ticker the provider has never heard of, creating nothing" do
+      stub_lookup(match: nil)
+
+      expect {
+        post "/api/v1/market/watch", params: { ticker: "NVDAA" }, headers: auth_headers, as: :json
+      }.not_to change(Security, :count)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["error"]).to match(/NVDAA/)
+    end
+
+    it "takes the name and class from the provider when the form sent neither" do
+      stub_lookup(match: { ticker: "VTI", name: "Vanguard Total Stock Market ETF",
+                           instrument_class: Instruments::InstrumentClass::Etf })
+
+      post "/api/v1/market/watch", params: { ticker: "vti" }, headers: auth_headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(Security.find_by(ticker: "VTI"))
+        .to have_attributes(name: "Vanguard Total Stock Market ETF", instrument_class: Instruments::InstrumentClass::Etf)
+    end
+
+    it "lets the watch through unchecked when no provider could answer" do
+      stub_lookup(match: nil, status: "rate_limited")
+
+      post "/api/v1/market/watch", params: { ticker: "NVDA" }, headers: auth_headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "does not look up a ticker that already exists or that came from a search result" do
+      create(:security, ticker: "AMZN")
+      search = stub_lookup(match: nil)
+
+      post "/api/v1/market/watch", params: { ticker: "AMZN" }, headers: auth_headers, as: :json
+      post "/api/v1/market/watch", params: { ticker: "TSM", instrument_class: "equity" }, headers: auth_headers, as: :json
+
+      expect(search).not_to have_received(:lookup)
+    end
+  end
+
+  describe "POST /api/v1/market/watch for crypto" do
+    it "watches a coin as its own instrument, apart from an equity sharing the symbol" do
+      equity = create(:security, ticker: "SOL", instrument_class: "equity")
+
+      post "/api/v1/market/watch", params: { ticker: "SOL", name: "Solana", instrument_class: "crypto" },
+           headers: auth_headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      coin = Security.find(response.parsed_body["id"])
+      expect(coin).not_to eq(equity)
+      expect(coin).to have_attributes(instrument_class: Instruments::InstrumentClass::Crypto,
+                                      security_type: Security::CRYPTO_TYPE)
+      expect(coin.watched_by?(token.household)).to be true
+    end
+  end
+
+  describe "POST /api/v1/market/:id/refresh on a link the scheduler gave up on" do
+    it "re-enables it and queues a sync" do
+      security = create(:security, ticker: "META", instrument_class: "equity")
+      allow(Tiingo).to receive(:configured?).and_return(true)
+      link = InstrumentDataLink.create!(security: security, capability: MarketData::Capability::Candles,
+                                        provider: MarketData::Provider::Tiingo, disabled: true,
+                                        consecutive_failures: 4, last_error: "Ticker not found")
+
+      expect {
+        post "/api/v1/market/META/refresh", headers: auth_headers
+      }.to have_enqueued_job(SyncSecurityPricesJob).with(security.id)
+
+      expect(link.reload).to have_attributes(disabled: false, consecutive_failures: 0, last_error: nil)
+    end
+  end
+
+  describe "GET /api/v1/market/health" do
+    it "returns 401 without authentication" do
+      get "/api/v1/market/health"
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it "counts tracked instruments and lists the ones a provider can't price" do
+      good = create(:security, ticker: "AAPL", instrument_class: "equity", watched: true, last_synced_at: Time.current)
+      bad  = create(:security, ticker: "CHKN", instrument_class: "crypto", watched: true)
+      create(:candle, security: good, date: Date.current, source: "tiingo")
+      InstrumentDataLink.create!(security: good, capability: MarketData::Capability::Candles,
+                                 provider: MarketData::Provider::Tiingo, last_success_at: Time.current)
+      InstrumentDataLink.create!(security: bad, capability: MarketData::Capability::Candles,
+                                 provider: MarketData::Provider::Tiingo, disabled: true,
+                                 consecutive_failures: 4, last_error: "tiingo returned no prices for CHKN")
+
+      get "/api/v1/market/health", headers: auth_headers
+
+      expect(response).to have_http_status(:ok)
+      body = response.parsed_body
+      expect(body["instruments"]).to include("tracked" => 2, "priced" => 2, "up_to_date" => 1, "disabled" => 1, "failing" => 0)
+      expect(body["problems"].sole).to include(
+        "ticker" => "CHKN", "provider" => "tiingo", "disabled" => true,
+        "last_error" => "tiingo returned no prices for CHKN"
+      )
+      expect(body["providers"].map { |p| p["provider"] }).to include("tiingo", "alpha_vantage")
+    end
+  end
+
+  describe "cached market payloads after a price sync" do
+    around do |example|
+      original = Rails.cache
+      Rails.cache = ActiveSupport::Cache::MemoryStore.new
+      example.run
+    ensure
+      Rails.cache = original
+    end
+
+    it "serves the new price on the next request, not after the cache TTL" do
+      security = create(:security, ticker: "NVDA", instrument_class: "equity", watched: true)
+      create(:candle, security: security, date: Date.current - 1, close: 100, adjusted_close: 100)
+
+      get "/api/v1/market", headers: auth_headers
+      expect(response.parsed_body.find { |s| s["ticker"] == "NVDA" }.dig("latest_price", "close")).to eq(100.0)
+
+      # What a sync does: upserts (no callbacks, no household data-version bump) and a sync stamp.
+      Candle.upsert_all([ { security_id: security.id, date: Date.current, granularity: "1d", close: 110,
+                            adjusted_close: 110, currency: "USD", source: "tiingo" } ],
+                        unique_by: %i[security_id granularity date])
+      security.update_column(:last_synced_at, Time.current)
+
+      get "/api/v1/market", headers: auth_headers
+      expect(response.parsed_body.find { |s| s["ticker"] == "NVDA" }.dig("latest_price", "close")).to eq(110.0)
     end
   end
 end

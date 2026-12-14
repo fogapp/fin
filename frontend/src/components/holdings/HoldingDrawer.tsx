@@ -10,6 +10,7 @@ import { cn, formatCurrency, formatDate, moneyColor } from "@/lib/utils";
 import { holdingDisplayName } from "./types";
 import type { HoldingRow } from "./types";
 import { invalidate, keys } from "@/api/keys";
+import { Hint } from "@/fog-ui/fog/hint";
 
 interface Props {
   holding: HoldingRow;
@@ -83,23 +84,26 @@ export function HoldingDrawer({ holding: h, headerHeight, onClose, onPrev, onNex
         <div className="flex items-center gap-1.5">
           <p className="text-xs font-medium">Holding</p>
           {h.ticker && (
-            <button
-              onClick={() => { onClose(); navigate(`/market/${h.ticker}`); }}
-              className="rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              title="Open security page"
-              aria-label="Open security page"
-            >
-              <ArrowUpRight size={14} />
-            </button>
+            <Hint text="Open holding page">
+              <button
+                onClick={() => { onClose(); navigate(`/holdings/${encodeURIComponent(h.ticker!)}`); }}
+                className="rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Open holding page"
+              >
+                <ArrowUpRight size={14} />
+              </button>
+            </Hint>
           )}
         </div>
-        <button
-          onClick={onClose}
-          className="rounded p-0.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          aria-label="Close"
-        >
-          <X size={15} />
-        </button>
+        <Hint text="Close">
+          <button
+            onClick={onClose}
+            className="rounded p-0.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            aria-label="Close"
+          >
+            <X size={15} />
+          </button>
+        </Hint>
       </div>
 
       <div className="flex-1 overflow-y-auto p-4 space-y-4">

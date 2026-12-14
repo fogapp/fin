@@ -20,34 +20,31 @@ RSpec.describe "Net Worth", type: :request do
                 description: "ISO start date of an explicit window (takes precedence over range)"
       parameter name: :to, in: :query, type: :string, required: false,
                 description: "ISO end date of an explicit window (default and maximum: today)"
+      parameter name: :account_group_id, in: :query, schema: { type: :string, format: :uuid }, required: false,
+                description: "Only the accounts in this account group. Unlinked loans, real estate and equity " \
+                             "belong to no account, so a group leaves them out."
 
       response "200", "net worth data" do
         schema "$ref" => "#/components/schemas/NetWorthData"
-        before { wealth }
+        before do
+          wealth
+          AccountGroups::Save.call(AccountGroup.new, name: "Everyday", account_ids: [ wealth.checking.id, wealth.card.id ])
+        end
+        run_test! do |response|
+          row = response.parsed_body["account_groups"].first
+          expect(row["account_ids"]).to contain_exactly(wealth.checking.id, wealth.card.id)
+        end
+      end
+
+      response "404", "unknown account group" do
+        schema "$ref" => "#/components/schemas/Error"
+        let(:account_group_id) { SecureRandom.uuid }
         run_test!
       end
 
       response "401", "unauthorized" do
         let(:Authorization) { nil }
         schema "$ref" => "#/components/schemas/Error"
-        run_test!
-      end
-    end
-  end
-
-  path "/api/v1/net_worth/projection" do
-    get "Project net worth forward" do
-      tags "Net Worth"
-      produces "application/json"
-      parameter name: :years,   in: :query, type: :integer, required: false, description: "Horizon in years (1–40, default 10)"
-      parameter name: :growth,  in: :query, type: :number,  required: false, description: "Annual growth rate as a percentage (-20–30)"
-      parameter name: :monthly, in: :query, type: :number,  required: false,
-                description: "Monthly contribution (default: the recent average monthly net cashflow)"
-
-      response "200", "projection" do
-        schema "$ref" => "#/components/schemas/NetWorthProjectionData"
-        let(:years) { 5 }
-        before { wealth }
         run_test!
       end
     end

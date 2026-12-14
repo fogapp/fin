@@ -45,6 +45,18 @@ RSpec.describe MarketData::Providers::Tiingo do
       expect(WebMock).to have_requested(:get, %r{tiingo/daily/aapl/prices$})
     end
 
+    it "reaches a top-up back to the newest stored candle, so a long gap leaves no hole" do
+      stub_request(:get, %r{api\.tiingo\.com/tiingo/daily/aapl/prices}).to_return(status: 200, body: daily_body)
+
+      described_class.new.sync_candles(security, link, since: Date.current - 200)
+      expect(WebMock).to have_requested(:get, %r{tiingo/daily/aapl/prices})
+        .with(query: { "startDate" => (Date.current - 205).iso8601 })
+
+      described_class.new.sync_candles(security, link, since: Date.current - 3)
+      expect(WebMock).to have_requested(:get, %r{tiingo/daily/aapl/prices})
+        .with(query: { "startDate" => (Date.current - 45).iso8601 })
+    end
+
     it "raises RateLimitError on HTTP 429" do
       stub_request(:get, %r{api\.tiingo\.com/tiingo/daily/aapl/prices})
         .to_return(status: 429, body: "")

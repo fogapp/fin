@@ -12,7 +12,7 @@
 import { useState } from "react";
 import { cn, formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/fog-ui/ui/popover";
 import { BUILTIN_TIMEFRAME_KEYS, builtinOption, TIMEFRAME_PRESETS, type BuiltinTimeframe, type Timeframe, type TimeframeOption } from "./timeframe";
 
 export function TimeframeSelector({ value, onChange, presets, options: optionsProp, className, timeframe }: {
@@ -99,7 +99,7 @@ export function TimeframeSelector({ value, onChange, presets, options: optionsPr
       </PopoverAnchor>
 
       {timeframe && (
-        <PopoverContent aria-label="Custom range" className="flex items-end gap-2">
+        <PopoverContent align="end" aria-label="Custom range" className="flex w-auto items-end gap-2 p-3">
           <label className="flex flex-col gap-1 text-caption font-medium text-muted-foreground">
             From
             <input

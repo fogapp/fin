@@ -52,7 +52,7 @@ describe("CategoryCombobox", () => {
       <CategoryCombobox value="c1" onChange={onChange} categories={categories} />,
     );
     fireEvent.focus(screen.getByDisplayValue("Food"));
-    fireEvent.mouseDown(screen.getByText("No category"));
+    fireEvent.click(screen.getByText("No category"));
     expect(onChange).toHaveBeenCalledWith("");
   });
 
@@ -62,7 +62,7 @@ describe("CategoryCombobox", () => {
       <CategoryCombobox value="" onChange={onChange} categories={categories} />,
     );
     fireEvent.focus(screen.getByPlaceholderText(/Select category/i));
-    fireEvent.mouseDown(screen.getByText("Travel"));
+    fireEvent.click(screen.getByText("Travel"));
     expect(onChange).toHaveBeenCalledWith("c4");
   });
 
@@ -74,7 +74,7 @@ describe("CategoryCombobox", () => {
     );
     await userEvent.setup().type(screen.getByPlaceholderText(/Select category/i), "Coffee");
     expect(screen.getByText(/Create.*Coffee/)).toBeInTheDocument();
-    fireEvent.mouseDown(screen.getByText(/Create.*Coffee/));
+    fireEvent.click(screen.getByText(/Create.*Coffee/));
     await waitFor(() => {
       expect(apiMock.post).toHaveBeenCalledWith("/categories", { name: "Coffee" });
       expect(onChange).toHaveBeenCalledWith("c-new");

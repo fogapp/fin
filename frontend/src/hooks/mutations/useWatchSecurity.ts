@@ -26,7 +26,7 @@ export function useWatchSecurity({ onWatched }: { onWatched?: (ticker: string) =
   });
 
   const unwatch = useMutation({
-    mutationFn: (ticker: string) => api.delete(`/market/${ticker}/unwatch`),
+    mutationFn: (ticker: string) => api.delete(`/market/${encodeURIComponent(ticker)}/unwatch`),
     onSuccess: refresh,
   });
 

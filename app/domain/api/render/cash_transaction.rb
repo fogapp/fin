@@ -21,7 +21,7 @@ module Api
       # preload exactly this, so no row lazy-loads its category parent,
       # transfer or loan.
       ROW_INCLUDES = T.let(
-        [ :merchant, { category: :parent }, :account, :tags, :loan, :transfer ].freeze,
+        [ :merchant, { category: :parent }, :account, :tags, :loan, :transfer, :transaction_links ].freeze,
         T::Array[T.untyped]
       )
 
@@ -50,6 +50,15 @@ module Api
       sig { returns(T::Hash[Symbol, T.untyped]) }
       def show
         serialize(::CashTransaction.includes(*ROW_INCLUDES).find(params[:id]))
+      end
+
+      # The change feed (CashTransactions::ChangeFeed): the standard rows in
+      # the order they last changed, and the cursor to ask for the next page
+      # with.
+      sig { returns(T::Hash[Symbol, T.untyped]) }
+      def changes
+        page = ::CashTransactions::ChangeFeed.page(after: params[:after]&.to_s, per: params[:per], includes: ROW_INCLUDES)
+        { transactions: page.transactions.map { |t| serialize(t) }, cursor: page.cursor }
       end
 
       # Transactions matching an ad-hoc condition set — the workflow editor's
@@ -175,12 +184,25 @@ module Api
           loan_name:        t.loan&.name,
           budget_excluded:  t.budget_excluded,
           tags:             t.tags.map { |tag| { id: tag.id, name: tag.name } },
+          # Settled rather than still pending at the bank (only Plaid rows
+          # are ever pending).
+          posted:           t.posted?,
+          # This transaction's page in the console, for another app to send
+          # a person to.
+          link:             InstanceAddress.url("/transactions/#{t.id}"),
+          # Its paperwork in other apps (TransactionLink).
+          links:            t.transaction_links.map { |l| link_renderer.serialize(l) },
           created_at:       t.created_at,
           updated_at:       t.updated_at
         }
       end
 
       private
+
+      sig { returns(Api::Render::TransactionLink) }
+      def link_renderer
+        @link_renderer ||= T.let(Api::Render::TransactionLink.new, T.nilable(Api::Render::TransactionLink))
+      end
 
       ConditionStruct = Struct.new(:field, :operator, :value)
 

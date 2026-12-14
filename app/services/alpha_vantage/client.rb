@@ -1,10 +1,6 @@
 # typed: strict
 
 module AlphaVantage
-  class Error < StandardError; end
-  class RateLimitError < Error; end
-  class MissingKeyError < Error; end
-
   class Client
     extend T::Sig
 
@@ -127,10 +123,18 @@ module AlphaVantage
 
     private
 
+    PROVIDER = T.let(MarketData::Provider::AlphaVantage, MarketData::Provider)
+
     sig { params(params: T::Hash[Symbol, T.untyped]).returns(T::Hash[String, T.untyped]) }
     def get(params)
+      # Alpha Vantage already refused this window: don't spend a request to hear it again.
+      if (blocked_until = MarketData::Quota.blocked_until(PROVIDER))
+        raise RateLimitError, "Alpha Vantage rate limited until #{blocked_until.iso8601}"
+      end
+
       uri = URI(BASE_URL)
       uri.query = URI.encode_www_form(params.merge(apikey: @api_key))
+      MarketData::Quota.record(PROVIDER)
       body = HttpJson.request(:get, uri, error: Error, rate_limit_error: RateLimitError, label: "Alpha Vantage HTTP")
       check_error!(body) if body.is_a?(Hash)
       body
@@ -145,11 +149,21 @@ module AlphaVantage
     sig { params(body: T::Hash[String, T.untyped]).void }
     def check_error!(body)
       if body["Error Message"].present?
-        raise Error, "Alpha Vantage error: #{body['Error Message']}"
+        # "Invalid API call" is how an unknown symbol is reported.
+        klass = body["Error Message"].to_s.include?("Invalid API call") ? NotFoundError : Error
+        raise klass, "Alpha Vantage error: #{body['Error Message']}"
       elsif body["Note"].present?
+        # The per-minute throttle.
+        MarketData::Quota.block!(PROVIDER, duration: 1.minute)
         raise RateLimitError, "Alpha Vantage rate limit: #{body['Note']}"
       elsif body["Information"].present?
-        raise RateLimitError, "Alpha Vantage rate limit: #{body['Information']}"
+        info = body["Information"].to_s
+        # "This is a premium endpoint" is not a rate limit: waiting won't help.
+        raise PremiumEndpointError, "Alpha Vantage: #{info}" if info.match?(/premium endpoint/i)
+
+        # The daily allowance.
+        MarketData::Quota.block!(PROVIDER)
+        raise RateLimitError, "Alpha Vantage rate limit: #{info}"
       end
     end
   end

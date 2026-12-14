@@ -14,6 +14,10 @@ class ApplicationJob < ActiveJob::Base
   # Automatically retry jobs that encountered a deadlock
   retry_on ActiveRecord::Deadlocked, wait: :polynomially_longer, attempts: 3
 
+  # A job that lost the database (fog's Postgres restarting) retries every
+  # 15s for about five minutes, apart from any other attempts.
+  include FogClient::DatabaseOutage::Job
+
   # Most jobs are safe to ignore if the underlying records are no longer available
   discard_on ActiveJob::DeserializationError
 

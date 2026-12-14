@@ -14,6 +14,14 @@ RSpec.describe "E2E: watch → refresh → news", type: :request do
 
   describe "with the AlphaVantage key configured" do
     it "watches a new ticker and enqueues the price + overview sync jobs" do
+      # A hand-typed ticker is checked against the search provider first.
+      lookup = stub_request(:get, "https://www.alphavantage.co/query")
+        .with(query: { "function" => "SYMBOL_SEARCH", "keywords" => "MSFT", "apikey" => "test-key" })
+        .to_return(status: 200, body: { "bestMatches" => [
+          { "1. symbol" => "MSFT", "2. name" => "Microsoft Corporation", "3. type" => "Equity",
+            "4. region" => "United States", "8. currency" => "USD", "9. matchScore" => "1.0000" }
+        ] }.to_json)
+
       expect {
         post "/api/v1/market/watch", params: { ticker: "msft", name: "Microsoft" },
              headers: auth_headers, as: :json
@@ -26,6 +34,20 @@ RSpec.describe "E2E: watch → refresh → news", type: :request do
       expect(body["ticker"]).to eq("MSFT")
       expect(body["watched"]).to be true
       expect(Security.find_by(ticker: "MSFT").watched_by?(token.household)).to be true
+      expect(lookup).to have_been_requested.once
+    end
+
+    it "refuses a ticker the provider doesn't know, creating nothing" do
+      stub_request(:get, "https://www.alphavantage.co/query")
+        .with(query: hash_including("function" => "SYMBOL_SEARCH", "keywords" => "MSFTT"))
+        .to_return(status: 200, body: { "bestMatches" => [] }.to_json)
+
+      expect {
+        post "/api/v1/market/watch", params: { ticker: "msftt" }, headers: auth_headers, as: :json
+      }.not_to change(Security, :count)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.parsed_body["error"]).to eq("No stock, ETF or fund found for MSFTT")
     end
 
     it "enqueues the price and overview sync jobs on refresh instead of calling AlphaVantage inline" do

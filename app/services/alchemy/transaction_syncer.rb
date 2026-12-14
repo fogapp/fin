@@ -15,6 +15,12 @@ module Alchemy
 
     Result = Struct.new(:pairs, :new_transfers, :errors, :touched_pairs, keyword_init: true)
 
+    # How long the cursor waits on a transfer no price exists for yet (a
+    # token whose history the market-data sync hasn't reached). Moving on at
+    # once dropped the transfer for good: nothing re-reads blocks behind the
+    # cursor.
+    UNPRICED_HOLD = T.let(3.days, ActiveSupport::Duration)
+
     sig { params(wallets: T.untyped).returns(Result) }
     def call(wallets: AlchemyWallet.active)
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -73,9 +79,41 @@ module Alchemy
       transfers = fetch_range(client, wallet.address, T.must(state.last_synced_block) + 1, safe_head)
       ingested  = TransferIngestor.new.call(wallet: wallet, network: network, raw_transfers: transfers)
 
-      state.update!(last_synced_block: safe_head, last_synced_at: Time.current, last_error: nil)
       result.new_transfers += ingested.created
       result.touched_pairs.merge(ingested.touched_pairs)
+
+      unpriced = ingested.skipped[:skipped_unpriced].to_i
+      if unpriced.positive? && hold_for_price?(state)
+        # Leave the cursor where it is: the next run re-reads this range (the
+        # ingestor skips what already landed) and books the transfer once
+        # its token has a price.
+        state.update_columns(last_error: "#{unpriced} transfer(s) waiting for a price")
+        return
+      end
+
+      report_unpriced(wallet, network, unpriced, safe_head) if unpriced.positive?
+      state.update!(last_synced_block: safe_head, last_synced_at: Time.current, last_error: nil)
+    end
+
+    sig { params(state: AlchemyWalletSync).returns(T::Boolean) }
+    def hold_for_price?(state)
+      last = state.last_synced_at
+      last.nil? || last > UNPRICED_HOLD.ago
+    end
+
+    # The hold ran out. The transfer stays out of the ledger, and says so —
+    # reconciliation will show the same gap as drift.
+    sig { params(wallet: AlchemyWallet, network: String, count: Integer, block: Integer).void }
+    def report_unpriced(wallet, network, count, block)
+      Issue.raise_once!(
+        key:      "alchemy_unpriced:#{wallet.id}:#{network}:#{block}",
+        title:    "#{count} on-chain transfer(s) left out: no price",
+        body:     "#{wallet.display_name} on #{network} has #{count} transfer(s) up to block #{block} in a token Fin " \
+                  "found no price for after #{UNPRICED_HOLD.inspect}. They are not in the ledger; the wallet's " \
+                  "balance check will show the difference.",
+        severity: Severity::Warning,
+        source:   "alchemy_transactions"
+      )
     end
 
     # client: T.untyped so instance doubles pass the runtime sig in specs.

@@ -1,7 +1,17 @@
 default: &default
   adapter: postgresql
   encoding: unicode
-  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 5 } %>
+  # Every process shares this pool size, and a connection is only opened when
+  # a thread asks for one, so a large ceiling costs nothing until it is used.
+  # Puma needs one per thread (config/puma.rb, default 3). Solid Queue's
+  # scheduler needs the most: it enqueues every recurring task that falls due
+  # at the same minute in a thread of its own, each holding a connection for
+  # its enqueue-and-record transaction, beside its heartbeat. On the hour up
+  # to eight tasks in config/recurring.yml fall due together; at a pool of 5
+  # the rest waited on checkout and raised ConnectionTimeoutError. At Puma's
+  # default that is 10: those eight and the heartbeat, with one to spare.
+  # spec/config/database_pool_spec.rb holds it to recurring.yml.
+  pool: <%= ENV.fetch("RAILS_MAX_THREADS") { 3 }.to_i + 7 %>
   host: <%= ENV.fetch("DATABASE_HOST", "localhost") %>
   port: <%= ENV.fetch("DATABASE_PORT", 5432) %>
   username: <%= ENV.fetch("DATABASE_USER", "fin") %>

@@ -69,6 +69,71 @@ RSpec.describe "Api::V1::Portfolio", type: :request do
       expect(body["twr_pct"]).to eq(30.0)
       expect(body["xirr_pct"]).to be_nil
     end
+
+    describe "risk metrics" do
+      let(:buy_date) { Date.current - 40 }
+
+      # 10 shares climbing 100 → 134 a dollar a day, then one 20% fall to
+      # 107.2 that holds through today.
+      def build_holding
+        security = create(:security, ticker: "RSK")
+        create(:investment_transaction,
+               account: create(:account), security: security,
+               transaction_type: create(:transaction_type, :purchase),
+               trade_date: buy_date, quantity: 10, price_usd: 100,
+               amount_usd: 1000, cost_usd: 1000)
+        (0..40).each do |i|
+          close = i <= 34 ? 100.0 + i : 107.2
+          create(:market_price, security: security, date: buy_date + i, close: close, adjusted_close: close)
+        end
+      end
+
+      it "returns volatility and the drawdown with its dates" do
+        build_holding
+
+        get "/api/v1/portfolio/performance?from=#{buy_date}", headers: auth_headers
+        risk = response.parsed_body["risk"]
+
+        expect(risk["volatility_pct"]).to be_a(Float)
+        expect(risk["max_drawdown"]).to eq(
+          "pct" => -20.0, "peak_date" => (buy_date + 34).to_s,
+          "trough_date" => (buy_date + 35).to_s, "recovery_date" => nil
+        )
+        expect(risk["current_drawdown_pct"]).to eq(-20.0)
+        expect(response.parsed_body["drawdown_series"].last).to eq("date" => Date.current.to_s, "pct" => -20.0)
+      end
+
+      it "returns null risk figures for a window too short to measure" do
+        build_holding
+
+        get "/api/v1/portfolio/performance?from=#{Date.current - 3}", headers: auth_headers
+        risk = response.parsed_body["risk"]
+
+        expect(risk).to eq("volatility_pct" => nil, "max_drawdown" => nil, "current_drawdown_pct" => nil)
+        expect(response.parsed_body["drawdown_series"]).to eq([])
+      end
+
+      it "returns the same figures for each requested benchmark" do
+        build_holding
+        benchmark = create(:security, ticker: "BMK")
+        (0..40).each do |i|
+          close = i == 20 ? 90.0 : 100.0
+          create(:market_price, security: benchmark, date: buy_date + i, close: close, adjusted_close: close)
+        end
+
+        get "/api/v1/portfolio/performance?from=#{buy_date}&benchmarks=bmk,NOPE,../x,BMK", headers: auth_headers
+        benchmarks = response.parsed_body["benchmarks"]
+
+        expect(benchmarks.map { |b| b["symbol"] }).to eq(%w[BMK NOPE])
+        bmk = benchmarks.first
+        expect(bmk["twr_pct"]).to eq(0.0)
+        expect(bmk["risk"]["max_drawdown"]).to include(
+          "pct" => -10.0, "trough_date" => (buy_date + 20).to_s, "recovery_date" => (buy_date + 21).to_s
+        )
+        expect(benchmarks.last).to include("label" => "NOPE", "twr_pct" => nil,
+                                           "risk" => include("volatility_pct" => nil, "max_drawdown" => nil))
+      end
+    end
   end
 
   describe "GET /api/v1/portfolio" do

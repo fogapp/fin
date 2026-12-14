@@ -13,6 +13,7 @@ import { useState } from "react";
 import type { Issue } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
 import { conversionIdFromIssueKey, useSecurityConversionActions } from "@/hooks/mutations/useSecurityConversionActions";
+import { Hint } from "@/fog-ui/fog/hint";
 
 function SeverityIcon({ severity }: { severity: Issue["severity"] }) {
   if (severity === "error")   return <AlertCircle   size={14} className="text-destructive shrink-0 mt-0.5" />;
@@ -140,15 +141,16 @@ export function IssuesSection() {
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-sm font-medium">{issue.title}</p>
-                  <button
-                    onClick={() => dismiss.mutate(issue.id)}
-                    disabled={dismiss.isPending}
-                    className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    title="Dismiss"
-                    aria-label="Dismiss issue"
-                  >
-                    <X size={13} />
-                  </button>
+                  <Hint text="Dismiss">
+                    <button
+                      onClick={() => dismiss.mutate(issue.id)}
+                      disabled={dismiss.isPending}
+                      className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label="Dismiss issue"
+                    >
+                      <X size={13} />
+                    </button>
+                  </Hint>
                 </div>
                 {issue.body && (
                   <pre className="mt-1 whitespace-pre-wrap text-xs text-muted-foreground font-sans leading-relaxed">

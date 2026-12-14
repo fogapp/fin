@@ -747,11 +747,11 @@ describe("Cashflow: Transfers section", () => {
 
     // Assert on row descriptions — account names also appear in the account
     // filter's <option>s, so they can't distinguish ledger contents.
-    fireEvent.click(screen.getByRole("tab", { name: "External" }));
+    fireEvent.click(screen.getByRole("button", { name: "External" }));
     expect(screen.getByText("SCHWAB BROKERAGE XFER")).toBeInTheDocument();
     expect(screen.queryByText("ONLINE TRANSFER TO SAVINGS")).toBeNull();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Internal" }));
+    fireEvent.click(screen.getByRole("button", { name: "Internal" }));
     expect(screen.getByText("ONLINE TRANSFER TO SAVINGS")).toBeInTheDocument();
     expect(screen.queryByText("SCHWAB BROKERAGE XFER")).toBeNull();
   });
@@ -771,7 +771,7 @@ describe("Cashflow: Transfers section", () => {
     renderApp({ initialPath: "/cashflow#section=transfers", initialToken: "tok" });
     await screen.findByText(/ACH WITHDRAWAL VANGUARD/);
 
-    fireEvent.click(screen.getByTitle("Dismiss"));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss candidate" }));
 
     await waitFor(() => {
       expect(apiMock.post).toHaveBeenCalledWith("/transfers/cand-1/dismiss", {});
@@ -824,18 +824,18 @@ describe("Cashflow: Transfers section", () => {
 });
 
 describe("Cashflow: section navigation", () => {
-  it("switches sections via the sub-nav buttons", async () => {
+  it("switches sections via the section tabs", async () => {
     renderApp({ initialPath: "/cashflow", initialToken: "tok" });
     await screen.findByRole("heading", { name: "Activity" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Spending" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Spending" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole("heading", { name: "Spending" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Activity" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Transfers" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Transfers" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole("heading", { name: "Transfers" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Activity" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Activity" }), { button: 0, ctrlKey: false });
     expect(await screen.findByRole("heading", { name: "Activity" })).toBeInTheDocument();
   });
 

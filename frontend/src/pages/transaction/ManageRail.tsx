@@ -12,6 +12,7 @@ import { MerchantCombobox } from "@/components/MerchantCombobox";
 import { CategoryCombobox } from "@/components/CategoryCombobox";
 import { QuickAutomationModal } from "@/components/QuickAutomationModal";
 import { TransactionTags } from "@/components/transaction/TransactionTags";
+import { TransactionLinks } from "@/components/transaction/TransactionLinks";
 import { TransferTools } from "@/components/transaction/TransferTools";
 import { ActivityRow } from "@/pages/activity/ActivityRow";
 import { cn, formatCurrency, formatDate } from "@/lib/utils";
@@ -20,6 +21,7 @@ import { useTransactionMutations } from "@/hooks/mutations/useTransactionMutatio
 import type { CashTransaction, TransactionContext } from "@/api/types";
 import { canTrackAsSubscription, categorySuggestion, relativeDays, roughRhythm, spendReason, uncategorizedPeers, peerLabel } from "./insights";
 import { TrackSubscriptionDialog } from "./TrackSubscriptionDialog";
+import { Hint } from "@/fog-ui/fog/hint";
 
 // ── Manage rail ───────────────────────────────────────────────────────────────
 // Every tool for acting on the row, in one panel beside the story: first the
@@ -213,6 +215,7 @@ function Details({ tx }: { tx: CashTransaction }) {
         />
       </dl>
       <TransactionTags tx={tx} label={null} />
+      <TransactionLinks tx={tx} />
       <Textarea
         value={memo}
         onChange={(e) => setMemo(e.target.value)}
@@ -260,14 +263,15 @@ function EditRow({ label, value, editing, onEdit, onCancel, onClear, editor }: {
       <dt className="shrink-0 text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 items-center gap-1.5">
         <span className="truncate text-right">{value ?? <span className="text-muted-foreground">—</span>}</span>
-        <button
-          onClick={onEdit}
-          className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          aria-label={`Edit ${label.toLowerCase()}`}
-          title={`Edit ${label.toLowerCase()}`}
-        >
-          <Pencil size={12} />
-        </button>
+        <Hint text={`Edit ${label.toLowerCase()}`}>
+          <button
+            onClick={onEdit}
+            className="shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            aria-label={`Edit ${label.toLowerCase()}`}
+          >
+            <Pencil size={12} />
+          </button>
+        </Hint>
       </dd>
     </div>
   );

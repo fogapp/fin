@@ -22,6 +22,9 @@ module Api
       # Several endpoints Date.parse user-supplied date params; a malformed
       # date is the client's error, not a 500.
       rescue_from Date::Error, with: :render_bad_request
+      # The transaction filter's amount params (amount_abs and its bounds)
+      # take plain decimals; anything else is the client's error too.
+      rescue_from CashTransactions::Filter::InvalidAmount, with: :render_bad_request
       # A lost double-submit race on find_or_initialize_by upsert paths
       # (budget lines/periods, merchants) surfaces as a unique-index
       # violation — that's a conflict with the request that won, not a 500.

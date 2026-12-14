@@ -17,6 +17,9 @@ module FogBackup
       const :errors, T::Array[String]
       const :warnings, T::Array[String]
       const :manifest, T.nilable(Manifest::Parsed)
+      # The artifact is passphrase-encrypted (Envelope) and the passphrase
+      # was missing or wrong: the restore doors ask for it.
+      const :passphrase_required, T::Boolean, default: false
 
       sig { returns(T::Boolean) }
       def ok? = errors.empty?
@@ -39,6 +42,17 @@ module FogBackup
 
       unless artifact_path.exist?
         return Result.new(errors: [ "No artifact staged at #{artifact_path}" ], warnings: [], manifest: nil)
+      end
+
+      # StageRestore unwraps an encrypted download before it gets here. One
+      # that arrives still wrapped (placed on the volume by hand, or staged
+      # without its passphrase) is named for what it is, not as a bad tar.
+      if Envelope.encrypted?(artifact_path)
+        return Result.new(
+          errors: [ "Artifact is encrypted with a passphrase. Stage it again with its passphrase, " \
+                    "or decrypt it first with bin/rails fin:backup:decrypt" ],
+          warnings: [], manifest: nil, passphrase_required: true
+        )
       end
 
       digests = T.let({}, T::Hash[String, T::Hash[Symbol, T.untyped]])

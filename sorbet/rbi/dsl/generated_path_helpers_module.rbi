@@ -252,8 +252,6 @@ module GeneratedPathHelpersModule
   sig { params(args: T.untyped).returns(String) }
   def api_v1_net_worth_path(*args); end
 
-  sig { params(args: T.untyped).returns(String) }
-  def api_v1_net_worth_projection_path(*args); end
 
   sig { params(args: T.untyped).returns(String) }
   def api_v1_notifications_path(*args); end

@@ -34,6 +34,24 @@ RSpec.describe "Api::V1::InvestmentTransactions create + reprocess", type: :requ
       expect(txn.income_usd).to be_nil
     end
 
+    # quantity × price on a sale is its proceeds; stored as cost_usd it was
+    # relieved from the remaining shares' basis in place of their cost.
+    it "leaves a manual Sale's cost_usd blank, so the position keeps its average cost" do
+      post "/api/v1/investment_transactions",
+           params: { transaction_type: "Purchase", account_id: account.id, security_id: security.id,
+                     trade_date: "2026-01-15", quantity: 10, price_usd: 100, amount_usd: 1000 },
+           headers: auth_headers, as: :json
+      post "/api/v1/investment_transactions",
+           params: { transaction_type: "Sale", account_id: account.id, security_id: security.id,
+                     trade_date: "2026-03-15", quantity: -5, price_usd: 150, amount_usd: 750 },
+           headers: auth_headers, as: :json
+
+      expect(response).to have_http_status(:created)
+      expect(InvestmentTransaction.find_by!(trade_date: Date.new(2026, 3, 15)).cost_usd).to be_nil
+      snapshot = PositionSnapshot.find_by!(account: account, security: security)
+      expect([ snapshot.quantity.to_f, snapshot.cost_basis.to_f ]).to eq([ 5.0, 500.0 ])
+    end
+
     it "sets income_usd (not cost_usd) for Dividend transactions" do
       post "/api/v1/investment_transactions",
            params: { transaction_type: "Dividend",

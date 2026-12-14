@@ -20,6 +20,8 @@ import { formatCurrency, formatDate, cn } from "@/lib/utils";
 import { invalidate, keys } from "@/api/keys";
 import { useTestConnection } from "./useTestConnection";
 import { TestResultBanner } from "./TestResultBanner";
+import { Hint } from "@/fog-ui/fog/hint";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
 
 const NETWORK_OPTIONS = [
   { id: "eth-mainnet", label: "Ethereum" },
@@ -185,43 +187,32 @@ export function AlchemyDetail({ onEditCredentials }: { onEditCredentials: () => 
           />
         )}
         {(wallets?.length ?? 0) > 0 && (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-xs text-muted-foreground">
-                <th className="pb-2 text-left font-medium">Wallet</th>
-                <th className="pb-2 text-left font-medium">Networks</th>
-                <th className="pb-2 text-right font-medium">Value</th>
-                <th className="pb-2 text-right font-medium">Last synced</th>
-                <th className="pb-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {wallets!.map((wallet) => (
-                <WalletRow
-                  key={wallet.id}
-                  wallet={wallet}
-                  transactionsEnabled={config?.transactions_enabled ?? false}
-                  onBackfill={async () => {
-                    const ok = await confirm({
-                      title: "Backfill transaction history?",
-                      description: `Re-scan the full on-chain history of ${wallet.display_name}. Existing transactions are kept; this can take a while for busy wallets.`,
-                      confirmLabel: "Backfill",
-                    });
-                    if (ok) backfillWallet.mutate(wallet.id);
-                  }}
-                  onRemove={async () => {
-                    const ok = await confirm({
-                      title: "Remove wallet?",
-                      description: `Stop tracking ${wallet.display_name}? Its account and history are kept.`,
-                      confirmLabel: "Remove",
-                      destructive: true,
-                    });
-                    if (ok) removeWallet.mutate(wallet.id);
-                  }}
-                />
-              ))}
-            </tbody>
-          </table>
+          <DataTable
+            caption="Tracked wallets"
+            columns={walletColumns({
+              transactionsEnabled: config?.transactions_enabled ?? false,
+              onBackfill: async (wallet) => {
+                const ok = await confirm({
+                  title: "Backfill transaction history?",
+                  description: `Re-scan the full on-chain history of ${wallet.display_name}. Existing transactions are kept; this can take a while for busy wallets.`,
+                  confirmLabel: "Backfill",
+                });
+                if (ok) backfillWallet.mutate(wallet.id);
+              },
+              onRemove: async (wallet) => {
+                const ok = await confirm({
+                  title: "Remove wallet?",
+                  description: `Stop tracking ${wallet.display_name}? Its account and history are kept.`,
+                  confirmLabel: "Remove",
+                  destructive: true,
+                });
+                if (ok) removeWallet.mutate(wallet.id);
+              },
+            })}
+            rows={wallets!}
+            rowKey={(w) => w.id}
+            inset={false}
+          />
         )}
       </div>
     </div>
@@ -313,66 +304,92 @@ function backfillLabel(sync: AlchemyWallet["syncs"][number]) {
   }
 }
 
-function WalletRow({ wallet, transactionsEnabled, onRemove, onBackfill }: {
-  wallet: AlchemyWallet;
+function walletColumns({ transactionsEnabled, onRemove, onBackfill }: {
   transactionsEnabled: boolean;
-  onRemove: () => void;
-  onBackfill: () => void;
-}) {
-  return (
-    <tr>
-      <td className="py-2.5">
-        <p className="font-medium">{wallet.display_name}</p>
-        <p className="text-xs text-muted-foreground font-mono">{shortAddress(wallet.address)}</p>
-        {wallet.last_error && (
-          <p className="text-xs text-destructive mt-0.5">{wallet.last_error}</p>
-        )}
-        {transactionsEnabled && wallet.syncs.map((sync) => (
-          <p
-            key={sync.network}
-            className={cn(
-              "text-xs mt-0.5",
-              sync.backfill_status === "failed" ? "text-destructive" : "text-muted-foreground",
-              sync.backfill_status === "running" && "animate-pulse"
-            )}
-          >
-            {networkLabel(sync.network)}: {backfillLabel(sync)}
-          </p>
-        ))}
-      </td>
-      <td className="py-2.5 text-muted-foreground">
-        {wallet.networks.map(networkLabel).join(", ")}
-      </td>
-      <td className="py-2.5 text-right tabular-nums font-medium">
-        {wallet.account?.balance != null
-          ? formatCurrency(wallet.account.balance)
-          : <span className="text-muted-foreground">—</span>}
-      </td>
-      <td className="py-2.5 text-right text-xs text-muted-foreground">
-        {wallet.last_synced_at ? formatDate(wallet.last_synced_at) : "—"}
-      </td>
-      <td className="py-2.5 text-right whitespace-nowrap">
-        {transactionsEnabled && (
-          <button
-            onClick={onBackfill}
-            title="Backfill history"
-            aria-label={`Backfill history for ${wallet.display_name}`}
-            className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          >
-            <History size={14} />
-          </button>
-        )}
-        <button
-          onClick={onRemove}
-          title="Remove wallet"
-          aria-label={`Remove ${wallet.display_name}`}
-          className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          <Trash2 size={14} />
-        </button>
-      </td>
-    </tr>
-  );
+  onRemove: (wallet: AlchemyWallet) => void;
+  onBackfill: (wallet: AlchemyWallet) => void;
+}): Column<AlchemyWallet>[] {
+  return [
+    {
+      key: "wallet",
+      header: "Wallet",
+      className: "pl-0",
+      cell: (wallet) => (
+        <>
+          <p className="font-medium">{wallet.display_name}</p>
+          <p className="text-xs text-muted-foreground font-mono">{shortAddress(wallet.address)}</p>
+          {wallet.last_error && (
+            <p className="text-xs text-destructive mt-0.5">{wallet.last_error}</p>
+          )}
+          {transactionsEnabled && wallet.syncs.map((sync) => (
+            <p
+              key={sync.network}
+              className={cn(
+                "text-xs mt-0.5",
+                sync.backfill_status === "failed" ? "text-destructive" : "text-muted-foreground",
+                sync.backfill_status === "running" && "animate-pulse"
+              )}
+            >
+              {networkLabel(sync.network)}: {backfillLabel(sync)}
+            </p>
+          ))}
+        </>
+      ),
+    },
+    {
+      key: "networks",
+      header: "Networks",
+      cellClassName: "text-muted-foreground",
+      cell: (wallet) => wallet.networks.map(networkLabel).join(", "),
+    },
+    {
+      key: "value",
+      header: "Value",
+      numeric: true,
+      cellClassName: "font-medium",
+      cell: (wallet) => wallet.account?.balance != null
+        ? formatCurrency(wallet.account.balance)
+        : <span className="text-muted-foreground">—</span>,
+    },
+    {
+      key: "last_synced",
+      header: "Last synced",
+      align: "right",
+      cellClassName: "text-xs text-muted-foreground",
+      cell: (wallet) => (wallet.last_synced_at ? formatDate(wallet.last_synced_at) : "—"),
+    },
+    {
+      key: "actions",
+      header: "",
+      srHeader: "Actions",
+      align: "right",
+      className: "pr-0 whitespace-nowrap",
+      cell: (wallet) => (
+        <>
+          {transactionsEnabled && (
+            <Hint text="Backfill history">
+              <button
+                onClick={() => onBackfill(wallet)}
+                aria-label={`Backfill history for ${wallet.display_name}`}
+                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <History size={14} />
+              </button>
+            </Hint>
+          )}
+          <Hint text="Remove wallet">
+            <button
+              onClick={() => onRemove(wallet)}
+              aria-label={`Remove ${wallet.display_name}`}
+              className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Trash2 size={14} />
+            </button>
+          </Hint>
+        </>
+      ),
+    },
+  ];
 }
 
 function AddWalletForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {

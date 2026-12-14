@@ -33,9 +33,25 @@ function bodyRowTexts(container: HTMLElement): string[] {
   return Array.from(container.querySelectorAll("tbody tr")).map((r) => r.textContent ?? "");
 }
 
-/** The icon-only options (sliders) button. */
+/** The strip's Display button (grouping, sort, columns). */
 function optionsButton(): HTMLElement {
-  return screen.getByRole("button", { name: "Table options" });
+  return screen.getByRole("button", { name: "Display options" });
+}
+
+/** Opens the strip's Filter list and points at a field: its value picker. */
+function pickField(name: string): HTMLElement {
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  fireEvent.mouseEnter(screen.getByRole("menuitem", { name }));
+  return screen.getByRole("dialog", { name });
+}
+
+/** A number filter: the operator, then the value, applied with Enter. */
+function filterNumber(name: string, operator: ">" | "=" | "<", value: string) {
+  const picker = pickField(name);
+  fireEvent.click(within(picker).getByRole("radio", { name: operator }));
+  const box = within(picker).getByRole("spinbutton", { name });
+  fireEvent.change(box, { target: { value } });
+  fireEvent.keyDown(box, { key: "Enter" });
 }
 
 function LocationProbe() {
@@ -101,12 +117,12 @@ describe("HoldingsTable — rendering", () => {
 
   it("renders skeleton rows and no footer while loading", () => {
     const { container } = renderWithRouter(<HoldingsTable holdings={[]} isLoading />);
-    expect(container.querySelectorAll("tbody tr.animate-pulse")).toHaveLength(6);
+    expect(container.querySelectorAll("tbody[aria-busy] tr")).toHaveLength(6);
     expect(screen.queryByText("No holdings found.")).toBeNull();
     expect(screen.queryByText(/position/)).toBeNull();
   });
 
-  it("shows a positions count footer, singular vs plural", () => {
+  it("counts the positions in the strip, singular vs plural", () => {
     const { unmount } = renderWithRouter(<HoldingsTable holdings={[makeHolding()]} />);
     expect(screen.getByText(/1 position$/)).toBeInTheDocument();
     unmount();
@@ -163,15 +179,27 @@ describe("HoldingsTable — sorting", () => {
 
   it("clicking a header sorts by that column desc, then toggles asc", () => {
     const { container } = renderWithRouter(<HoldingsTable holdings={holdings} />);
-    fireEvent.click(screen.getByRole("columnheader", { name: "Ticker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ticker" }));
     expect(bodyRowTexts(container)[0]).toContain("ZM"); // desc: Z first
-    fireEvent.click(screen.getByRole("columnheader", { name: "Ticker" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ticker" }));
     expect(bodyRowTexts(container)[0]).toContain("AAPL"); // asc: A first
   });
 });
 
+describe("HoldingsTable — row cap", () => {
+  it("mounts the largest 100 positions until Show all is clicked", () => {
+    const holdings = Array.from({ length: 101 }, (_, i) => makeHolding({ ticker: `T${i}`, market_value: 1000 - i }));
+    const { container } = renderWithRouter(<HoldingsTable holdings={holdings} />);
+    expect(bodyRowTexts(container)).toHaveLength(100);
+    expect(screen.queryByText("T100")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Show all 101 positions (1 more)" }));
+    expect(bodyRowTexts(container)).toHaveLength(101);
+    expect(screen.getByText("T100")).toBeInTheDocument();
+  });
+});
+
 describe("HoldingsTable — search", () => {
-  it("filters by ticker or name and shows the filtered footer count", () => {
+  it("filters by ticker or name and counts what is left", () => {
     const { container } = renderWithRouter(
       <HoldingsTable
         holdings={[
@@ -187,7 +215,7 @@ describe("HoldingsTable — search", () => {
     expect(bodyRowTexts(container)).toHaveLength(1);
     expect(screen.getByText("MSFT")).toBeInTheDocument();
     expect(screen.queryByText("AAPL")).toBeNull();
-    expect(screen.getByText(/1 position \(2 total\)/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("1 position");
   });
 
   it("shows the no-match message when search excludes everything", () => {
@@ -214,7 +242,7 @@ describe("HoldingsTable — options panel", () => {
     );
     fireEvent.click(optionsButton());
     const groupSection = screen.getByText("Group by").parentElement!;
-    fireEvent.click(within(groupSection).getByRole("button", { name: "Asset Class" }));
+    fireEvent.click(within(groupSection).getByRole("radio", { name: "Asset Class" }));
     expect(screen.getByText("Bond")).toBeInTheDocument();
     expect(screen.getByText("Unknown")).toBeInTheDocument();
     expect(screen.getByText("(2)")).toBeInTheDocument(); // Equity group count
@@ -230,7 +258,7 @@ describe("HoldingsTable — options panel", () => {
     expect(screen.getByRole("columnheader", { name: "Yield" })).toBeInTheDocument();
   });
 
-  it("adds a numeric filter, shows it as a chip, and filters rows", () => {
+  it("adds a numeric filter, shows it as a pill, and filters rows", () => {
     const { container } = renderWithRouter(
       <HoldingsTable
         holdings={[
@@ -239,76 +267,59 @@ describe("HoldingsTable — options panel", () => {
         ]}
       />,
     );
-    fireEvent.click(optionsButton());
-    fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
-    // Filter row defaults to Market Value > (blank value passes everything)
-    expect(bodyRowTexts(container)).toHaveLength(2);
-    fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: "1000" } });
+    filterNumber("Market Value", ">", "1000");
     expect(bodyRowTexts(container)).toHaveLength(1);
     expect(screen.getByText("BIG")).toBeInTheDocument();
-    // Chip in the toolbar
-    expect(screen.getByText(/Market Value > 1000/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filter: Market Value > 1000" })).toBeInTheDocument();
   });
 
-  it("hides the value input for blank/present operators and applies them", () => {
+  it("filters a figure on being empty or set", () => {
     const { container } = renderWithRouter(
       <HoldingsTable
         holdings={[
-          makeHolding({ ticker: "ZERO", unrealized_gl: 0 }),
+          makeHolding({ ticker: "NONE", unrealized_gl: null as never }),
           makeHolding({ ticker: "GAIN", unrealized_gl: 100 }),
         ]}
       />,
     );
-    fireEvent.click(optionsButton());
-    fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
-
-    const panel = screen.getByText("Filters").parentElement!;
-    const [fieldSelect, operatorSelect] = Array.from(panel.querySelectorAll("select"));
-    fireEvent.change(fieldSelect, { target: { value: "unrealized_gl" } });
-    fireEvent.change(operatorSelect, { target: { value: "blank" } });
-
-    expect(screen.queryByPlaceholderText("0")).toBeNull(); // value input hidden
+    fireEvent.click(within(pickField("Unrealized G/L")).getByRole("button", { name: "is empty" }));
     expect(bodyRowTexts(container)).toHaveLength(1);
-    expect(screen.getByText("ZERO")).toBeInTheDocument();
+    expect(screen.getByText("NONE")).toBeInTheDocument();
 
-    fireEvent.change(operatorSelect, { target: { value: "present" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filter: Unrealized G/L is empty" }));
+    fireEvent.click(screen.getByRole("button", { name: "is set" }));
     expect(bodyRowTexts(container)).toHaveLength(1);
     expect(screen.getByText("GAIN")).toBeInTheDocument();
   });
 
-  it("filters by asset class equality (case-insensitive)", () => {
+  it("filters by asset class, or by having none", () => {
     const { container } = renderWithRouter(
       <HoldingsTable
         holdings={[
           makeHolding({ ticker: "AAPL", asset_class: "Equity" }),
           makeHolding({ ticker: "BND", asset_class: "Bond" }),
+          makeHolding({ ticker: "???", asset_class: null }),
         ]}
       />,
     );
-    fireEvent.click(optionsButton());
-    fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
-
-    const panel = screen.getByText("Filters").parentElement!;
-    const [fieldSelect, operatorSelect] = Array.from(panel.querySelectorAll("select"));
-    fireEvent.change(fieldSelect, { target: { value: "asset_class" } });
-    fireEvent.change(operatorSelect, { target: { value: "equals" } });
-    fireEvent.change(screen.getByPlaceholderText("value"), { target: { value: "bond" } });
-
+    fireEvent.click(within(pickField("Asset Class")).getByRole("button", { name: "Bond" }));
     expect(bodyRowTexts(container)).toHaveLength(1);
     expect(screen.getByText("BND")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Filter: Asset Class is Bond" }));
+    fireEvent.click(screen.getByRole("button", { name: "None" }));
+    expect(bodyRowTexts(container)).toHaveLength(1);
+    expect(screen.getByText("???")).toBeInTheDocument();
   });
 
-  it("removes a filter via its toolbar chip", () => {
+  it("removes a filter via its pill", () => {
     const { container } = renderWithRouter(
       <HoldingsTable holdings={[makeHolding({ market_value: 100 })]} />,
     );
-    fireEvent.click(optionsButton());
-    fireEvent.click(screen.getByRole("button", { name: "Add filter" }));
-    fireEvent.change(screen.getByPlaceholderText("0"), { target: { value: "1000" } });
+    filterNumber("Market Value", ">", "1000");
     expect(screen.getByText("No holdings match the current filters.")).toBeInTheDocument();
 
-    const chip = screen.getByText(/Market Value > 1000/);
-    fireEvent.click(within(chip as HTMLElement).getByRole("button"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove filter Market Value" }));
     expect(bodyRowTexts(container)).toHaveLength(1);
   });
 });
@@ -317,7 +328,7 @@ describe("HoldingsTable — refresh & navigation", () => {
   it("calls onRefresh when the refresh button is clicked", () => {
     const onRefresh = vi.fn();
     renderWithRouter(<HoldingsTable holdings={[makeHolding()]} onRefresh={onRefresh} />);
-    fireEvent.click(screen.getByTitle("Refresh holdings"));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh holdings" }));
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
@@ -325,10 +336,10 @@ describe("HoldingsTable — refresh & navigation", () => {
     renderWithRouter(
       <HoldingsTable holdings={[makeHolding()]} onRefresh={() => {}} isRefreshing />,
     );
-    expect(screen.getByTitle("Refresh holdings")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Refresh holdings" })).toBeDisabled();
   });
 
-  it("navigates to the market page when a ticker is clicked", () => {
+  it("navigates to the holding page when a ticker is clicked", () => {
     renderWithRouter(
       <>
         <HoldingsTable holdings={[makeHolding({ ticker: "AAPL" })]} />
@@ -336,7 +347,7 @@ describe("HoldingsTable — refresh & navigation", () => {
       </>,
     );
     fireEvent.click(screen.getByRole("button", { name: /AAPL/ }));
-    expect(screen.getByTestId("loc")).toHaveTextContent("/market/AAPL");
+    expect(screen.getByTestId("loc")).toHaveTextContent("/holdings/AAPL");
   });
 });
 

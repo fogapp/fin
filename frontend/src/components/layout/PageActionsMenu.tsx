@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Pencil } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
@@ -6,7 +7,8 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
+} from "@/fog-ui/ui/dropdown-menu";
+import { Hint } from "@/fog-ui/fog/hint";
 
 export interface PageAction {
   label: string;
@@ -25,29 +27,31 @@ export function PageActionsMenu({ actions }: { actions: PageAction[] }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          aria-label="Page actions"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-        >
-          <Pencil size={15} />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <Hint text="Page actions">
+        <DropdownMenuTrigger asChild>
+          <button
+            aria-label="Page actions"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            <Pencil size={15} />
+          </button>
+        </DropdownMenuTrigger>
+      </Hint>
+      <DropdownMenuContent align="end" className="min-w-44">
         {actions.map((action) => {
           const Icon = action.icon;
           return (
-            <div key={action.label}>
+            <Fragment key={action.label}>
               {action.separatorBefore && <DropdownMenuSeparator />}
               <DropdownMenuItem
                 disabled={action.disabled}
-                destructive={action.destructive}
+                variant={action.destructive ? "destructive" : "default"}
                 onSelect={action.onSelect}
               >
-                {Icon && <Icon size={14} className={action.destructive ? undefined : "text-muted-foreground"} />}
+                {Icon && <Icon />}
                 {action.label}
               </DropdownMenuItem>
-            </div>
+            </Fragment>
           );
         })}
       </DropdownMenuContent>

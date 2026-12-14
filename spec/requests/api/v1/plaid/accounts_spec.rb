@@ -47,6 +47,19 @@ RSpec.describe "Api::V1::Plaid::Accounts", type: :request do
       expect(response.parsed_body["linked"]).to be false
     end
 
+    it "refuses to feed one account from a second bank connection" do
+      account       = create(:account)
+      create(:plaid_account, account: account)
+      plaid_account = create(:plaid_account)
+
+      patch "/api/v1/plaid/accounts/#{plaid_account.id}",
+            params: { account_id: account.id },
+            headers: auth_headers, as: :json
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(plaid_account.reload).not_to be_linked
+    end
+
     it "returns 404 for a nonexistent plaid account" do
       patch "/api/v1/plaid/accounts/0", params: { account_id: nil }, headers: auth_headers, as: :json
       expect(response).to have_http_status(:not_found)

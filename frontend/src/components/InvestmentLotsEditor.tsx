@@ -10,6 +10,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { formatCurrency, cn } from "@/lib/utils";
 import { emptyForm, lotToForm, parseDecimal, type LotFormState } from "@/lib/lotForm";
 import type { CostBasisLot, InvestmentLot, InvestmentLotPreview, Account } from "@/api/types";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/fog-ui/fog/table";
 
 function computedUnitCost(quantity: string, costBasis: string): number | null {
   const qty = parseDecimal(quantity);
@@ -34,7 +36,7 @@ function LotFormFields({
   const unitCost = computedUnitCost(form.quantity, form.cost_basis);
   return (
     <>
-      <td className="pl-10 pr-2 py-1.5">
+      <TableCell className="pl-10 pr-2 py-1.5">
         <Select
           autoFocus
           aria-label="Account"
@@ -47,8 +49,8 @@ function LotFormFields({
             <option key={a.id} value={a.id}>{a.name}</option>
           ))}
         </Select>
-      </td>
-      <td className="px-2 py-1.5">
+      </TableCell>
+      <TableCell className="px-2 py-1.5">
         <Input
           type="date"
           aria-label="Acquired date"
@@ -56,8 +58,8 @@ function LotFormFields({
           onChange={(e) => onChange({ ...form, acquired_date: e.target.value })}
           className={cn(cellInput, "tabular-nums")}
         />
-      </td>
-      <td className="px-2 py-1.5">
+      </TableCell>
+      <TableCell className="px-2 py-1.5">
         <Input
           type="number"
           step="any"
@@ -67,8 +69,8 @@ function LotFormFields({
           placeholder="0"
           className={cn(cellInput, "text-right tabular-nums")}
         />
-      </td>
-      <td className="px-2 py-1.5">
+      </TableCell>
+      <TableCell className="px-2 py-1.5">
         <Input
           type="number"
           step="any"
@@ -78,11 +80,11 @@ function LotFormFields({
           placeholder="0.00"
           className={cn(cellInput, "text-right tabular-nums")}
         />
-      </td>
-      <td className="px-3 py-1.5 text-right tabular-nums text-muted-foreground text-xs">
+      </TableCell>
+      <TableCell className="px-3 py-1.5 text-right tabular-nums text-muted-foreground text-xs">
         {unitCost != null ? formatCurrency(unitCost) : "—"}
-      </td>
-      <td className="px-2 py-1.5">
+      </TableCell>
+      <TableCell className="px-2 py-1.5">
         <Input
           aria-label="Notes"
           value={form.notes}
@@ -90,7 +92,7 @@ function LotFormFields({
           placeholder="Notes…"
           className={cellInput}
         />
-      </td>
+      </TableCell>
     </>
   );
 }
@@ -174,27 +176,26 @@ function LotRow({
 
   if (!editing) {
     return (
-      <tr className="group text-xs border-b border-border/40 bg-muted/10 hover:bg-muted/20 transition-colors">
-        <td className="pl-10 pr-2 py-2 text-muted-foreground">
+      <TableRow className="group border-border/40 bg-muted/10">
+        <TableCell className="pl-10 pr-2 py-2 text-muted-foreground">
           {lot.account_name ?? <span className="opacity-40">—</span>}
-        </td>
-        <td className="px-3 py-2 text-muted-foreground tabular-nums">
+        </TableCell>
+        <TableCell className="px-3 py-2 text-muted-foreground tabular-nums">
           {lot.acquired_date ?? <span className="opacity-40">—</span>}
-        </td>
-        <td className="px-3 py-2 text-right tabular-nums">{lot.quantity.toLocaleString()}</td>
-        <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(lot.cost_basis)}</td>
-        <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
+        </TableCell>
+        <TableCell className="px-3 py-2 text-right tabular-nums">{lot.quantity.toLocaleString()}</TableCell>
+        <TableCell className="px-3 py-2 text-right tabular-nums">{formatCurrency(lot.cost_basis)}</TableCell>
+        <TableCell className="px-3 py-2 text-right tabular-nums text-muted-foreground">
           {lot.unit_cost != null ? formatCurrency(lot.unit_cost) : "—"}
-        </td>
-        <td className="px-3 py-2 text-muted-foreground max-w-32 truncate">{lot.notes}</td>
-        <td className="px-3 py-2">
+        </TableCell>
+        <TableCell className="px-3 py-2 text-muted-foreground max-w-32 truncate">{lot.notes}</TableCell>
+        <TableCell className="px-3 py-2">
           <div className="flex items-center justify-end gap-1">
             <Button
               variant="ghost"
               size="icon-sm"
               onClick={() => setEditing(true)}
               className="text-muted-foreground hover:text-foreground"
-              title="Edit lot"
               aria-label="Edit lot"
             >
               <Pencil size={12} />
@@ -204,29 +205,28 @@ function LotRow({
               size="icon-sm"
               onClick={() => onDelete(lot.id)}
               className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-              title="Delete lot"
               aria-label="Delete lot"
             >
               <Trash2 size={12} />
             </Button>
           </div>
-        </td>
-      </tr>
+        </TableCell>
+      </TableRow>
     );
   }
 
   return (
     <>
-      <tr className="text-xs border-b border-border/40 bg-primary/5">
+      <TableRow hover={false} className="border-border/40 bg-primary/5">
         <LotFormFields form={form} onChange={(f) => { setForm(f); setError(null); }} accounts={accounts} />
-        <td className="px-3 py-1.5">
+        <TableCell className="px-3 py-1.5">
           <RowCommitCancel onCommit={commit} onCancel={cancel} saving={saving} />
-        </td>
-      </tr>
+        </TableCell>
+      </TableRow>
       {error && (
-        <tr className="bg-destructive/10">
-          <td colSpan={7} className="pl-10 pr-3 py-1.5 text-xs text-destructive">{error}</td>
-        </tr>
+        <TableRow hover={false} className="bg-destructive/10">
+          <TableCell colSpan={7} className="pl-10 pr-3 py-1.5 text-xs text-destructive">{error}</TableCell>
+        </TableRow>
       )}
     </>
   );
@@ -282,22 +282,42 @@ function AddLotRow({
 
   return (
     <>
-      <tr className="text-xs border-b border-border/40 bg-primary/5">
+      <TableRow hover={false} className="border-border/40 bg-primary/5">
         <LotFormFields form={form} onChange={(f) => { setForm(f); setError(null); }} accounts={accounts} />
-        <td className="px-3 py-1.5">
+        <TableCell className="px-3 py-1.5">
           <RowCommitCancel onCommit={commit} onCancel={onCancel} saving={saving} />
-        </td>
-      </tr>
+        </TableCell>
+      </TableRow>
       {error && (
-        <tr className="bg-destructive/10">
-          <td colSpan={7} className="pl-10 pr-3 py-1.5 text-xs text-destructive">{error}</td>
-        </tr>
+        <TableRow hover={false} className="bg-destructive/10">
+          <TableCell colSpan={7} className="pl-10 pr-3 py-1.5 text-xs text-destructive">{error}</TableCell>
+        </TableRow>
       )}
     </>
   );
 }
 
 // ── Generate preview modal ────────────────────────────────────────────────────
+
+const MUTED = "text-muted-foreground";
+
+const PREVIEW_COLUMNS: Column<InvestmentLotPreview>[] = [
+  {
+    key: "account", header: "Account", cellClassName: MUTED, cell: (lot) => lot.account_name ?? "—",
+    total: (rows) => <span className={MUTED}>Total ({rows.length} {rows.length === 1 ? "lot" : "lots"})</span>,
+  },
+  { key: "acquired", header: "Acquired", cellClassName: cn(MUTED, "tabular-nums"), cell: (lot) => lot.acquired_date ?? "—" },
+  {
+    key: "quantity", header: "Quantity", numeric: true, cell: (lot) => lot.quantity.toLocaleString(),
+    total: (rows) => rows.reduce((s, l) => s + l.quantity, 0).toLocaleString(),
+  },
+  {
+    key: "cost_basis", header: "Cost Basis", numeric: true, cell: (lot) => formatCurrency(lot.cost_basis),
+    total: (rows) => formatCurrency(rows.reduce((s, l) => s + l.cost_basis, 0)),
+  },
+  { key: "unit_cost", header: "Unit Cost", numeric: true, cellClassName: MUTED, cell: (lot) => (lot.unit_cost != null ? formatCurrency(lot.unit_cost) : "—") },
+  { key: "description", header: "Description", truncate: true, cellClassName: cn(MUTED, "max-w-40"), cell: (lot) => lot.description },
+];
 
 function GenerateModal({
   securityId,
@@ -337,8 +357,6 @@ function GenerateModal({
     }
   }
 
-  const totalBasis = preview?.reduce((s, l) => s + l.cost_basis, 0) ?? 0;
-
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent size="lg">
@@ -376,44 +394,15 @@ function GenerateModal({
 
           {preview && preview.length > 0 && (
             <div className="max-h-72 overflow-y-auto rounded-lg border">
-              <table className="w-full text-xs">
-                <thead className="sticky top-0 bg-card">
-                  <tr className="border-b text-caption text-muted-foreground">
-                    <th className="px-3 py-2 text-left font-medium">Account</th>
-                    <th className="px-3 py-2 text-left font-medium">Acquired</th>
-                    <th className="px-3 py-2 text-right font-medium">Quantity</th>
-                    <th className="px-3 py-2 text-right font-medium">Cost Basis</th>
-                    <th className="px-3 py-2 text-right font-medium">Unit Cost</th>
-                    <th className="px-3 py-2 text-left font-medium text-muted-foreground">Description</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {preview.map((lot, i) => (
-                    <tr key={i} className="hover:bg-muted/40">
-                      <td className="px-3 py-2 text-muted-foreground">{lot.account_name ?? "—"}</td>
-                      <td className="px-3 py-2 tabular-nums text-muted-foreground">{lot.acquired_date ?? "—"}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{lot.quantity.toLocaleString()}</td>
-                      <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(lot.cost_basis)}</td>
-                      <td className="px-3 py-2 text-right tabular-nums text-muted-foreground">
-                        {lot.unit_cost != null ? formatCurrency(lot.unit_cost) : "—"}
-                      </td>
-                      <td className="px-3 py-2 text-muted-foreground truncate max-w-40">{lot.description}</td>
-                    </tr>
-                  ))}
-                </tbody>
-                <tfoot>
-                  <tr className="border-t font-medium text-caption">
-                    <td className="px-3 py-2 text-muted-foreground" colSpan={2}>
-                      Total ({preview.length} {preview.length === 1 ? "lot" : "lots"})
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">
-                      {preview.reduce((s, l) => s + l.quantity, 0).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(totalBasis)}</td>
-                    <td colSpan={2} />
-                  </tr>
-                </tfoot>
-              </table>
+              <DataTable
+                caption="Lots to generate"
+                columns={PREVIEW_COLUMNS}
+                rows={preview}
+                rowKey={(lot) => String(preview.indexOf(lot))}
+                totals
+                density="compact"
+                stickyHeader
+              />
             </div>
           )}
         </div>
@@ -484,25 +473,25 @@ export function InvestmentLotsEditor({ securityId, lots, accounts, onChanged, cl
 
   return (
     <div className={cn("overflow-x-auto", className)}>
-      <table className="w-full text-xs min-w-[640px]">
-        <thead>
-          <tr className="border-b text-caption text-muted-foreground">
-            <th className="pl-10 pr-2 py-2 text-left font-medium w-40">Account</th>
-            <th className="px-3 py-2 text-left font-medium w-28">Acquired</th>
-            <th className="px-3 py-2 text-right font-medium w-24">Quantity</th>
-            <th className="px-3 py-2 text-right font-medium w-28">Cost Basis</th>
-            <th className="px-3 py-2 text-right font-medium w-24">Unit Cost</th>
-            <th className="px-3 py-2 text-left font-medium">Notes</th>
-            <th className="px-3 py-2 w-16" />
-          </tr>
-        </thead>
-        <tbody>
+      <Table density="compact" inset={false} scroll={false} className="min-w-[640px]">
+        <TableHeader>
+          <TableRow hover={false}>
+            <TableHead className="pl-10 pr-2 py-2 text-left font-medium w-40">Account</TableHead>
+            <TableHead className="px-3 py-2 text-left font-medium w-28">Acquired</TableHead>
+            <TableHead className="px-3 py-2 text-right font-medium w-24">Quantity</TableHead>
+            <TableHead className="px-3 py-2 text-right font-medium w-28">Cost Basis</TableHead>
+            <TableHead className="px-3 py-2 text-right font-medium w-24">Unit Cost</TableHead>
+            <TableHead className="px-3 py-2 text-left font-medium">Notes</TableHead>
+            <TableHead className="px-3 py-2 w-16"><span className="sr-only">Actions</span></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {lots.length === 0 && !adding && (
-            <tr>
-              <td colSpan={7} className="pl-10 py-6 text-xs text-muted-foreground">
+            <TableRow hover={false}>
+              <TableCell colSpan={7} className="pl-10 py-6 text-xs text-muted-foreground">
                 No lots defined yet. Add a lot to track your cost basis.
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           )}
           {lots.map((lot) => (
             <LotRow
@@ -521,20 +510,20 @@ export function InvestmentLotsEditor({ securityId, lots, accounts, onChanged, cl
               onCancel={() => setAdding(false)}
             />
           )}
-        </tbody>
+        </TableBody>
         {lots.length > 1 && (
-          <tfoot>
-            <tr className="border-t text-caption font-medium">
-              <td className="pl-10 pr-2 py-1.5 text-muted-foreground" colSpan={2}>
+          <TableFooter>
+            <TableRow hover={false} className="text-caption font-medium">
+              <TableCell className="pl-10 pr-2 py-1.5 text-muted-foreground" colSpan={2}>
                 Total ({lots.length} lots)
-              </td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{totalQty.toLocaleString()}</td>
-              <td className="px-3 py-1.5 text-right tabular-nums">{formatCurrency(totalBasis)}</td>
-              <td colSpan={3} />
-            </tr>
-          </tfoot>
+              </TableCell>
+              <TableCell className="px-3 py-1.5 text-right tabular-nums">{totalQty.toLocaleString()}</TableCell>
+              <TableCell className="px-3 py-1.5 text-right tabular-nums">{formatCurrency(totalBasis)}</TableCell>
+              <TableCell colSpan={3} />
+            </TableRow>
+          </TableFooter>
         )}
-      </table>
+      </Table>
       {!adding && (
         <div className="flex items-center justify-between px-4 py-2.5 border-t">
           <Button

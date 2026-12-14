@@ -11,8 +11,9 @@ import {
 import { useChartTheme } from "./theme";
 import { ChartTooltip } from "./ChartTooltip";
 import {
-  categoryAxisProps, curveFor, defaultTooltipLabel, defaultXTickFormat, defaultYFormat, legendProps,
-  valueAxisProps, yearBoundaries, type ChartDatum, type ChartRow, type CurveMode, type SeriesDef,
+  categoryAxisProps, curveFor, defaultTooltipLabel, defaultXTickFormat, defaultYFormat, fitScale, legendProps,
+  scaleTickFormat, valueAxisProps, yearBoundaries,
+  type ChartDatum, type ChartRow, type CurveMode, type SeriesDef, type ValueDomain,
 } from "./common";
 
 interface LineChartProps {
@@ -29,6 +30,13 @@ interface LineChartProps {
    * chart knows better.
    */
   curve?: CurveMode;
+  /**
+   * Value-axis range. "zero" (default) always includes 0; "fit" frames the
+   * data's own range — use it for a level that drifts (net worth, a balance,
+   * a price), where a zero baseline flattens every swing. With "fit" and no
+   * `yFormat`, ticks are compact currency precise enough to stay distinct.
+   */
+  yDomain?: ValueDomain;
   yFormat?: (v: number) => string;
   valueFormat?: (v: number) => string;
   xTickFormat?: (v: string) => string;
@@ -45,7 +53,7 @@ interface LineChartProps {
 
 export function LineChart({
   data: rawData, series, xKey = "month", height = 200, area = false, curve = "auto",
-  yFormat, valueFormat, xTickFormat, labelFormat,
+  yDomain = "zero", yFormat, valueFormat, xTickFormat, labelFormat,
   referenceY, referenceYLabel, dots = false, onSelect, linkFor,
 }: LineChartProps) {
   const data = rawData as ChartRow[];
@@ -60,6 +68,13 @@ export function LineChart({
     () => data.some((row) => series.some((s) => typeof row[s.key] === "number" && (row[s.key] as number) < 0)),
     [data, series],
   );
+
+  const scale = useMemo(() => {
+    if (yDomain !== "fit") return null;
+    const values = data.flatMap((row) => series.map((s) => row[s.key]));
+    if (referenceY != null) values.push(referenceY);
+    return fitScale(values);
+  }, [yDomain, data, series, referenceY]);
 
   const interactive = Boolean(onSelect || linkFor);
   const singleArea = area && series.length === 1;
@@ -105,8 +120,10 @@ export function LineChart({
           />
           <YAxis
             {...valueAxisProps(theme)}
-            width={48}
-            tickFormatter={yFormat ?? defaultYFormat}
+            width={scale ? 56 : 48}
+            domain={scale?.domain}
+            ticks={scale?.ticks}
+            tickFormatter={yFormat ?? (scale ? scaleTickFormat(scale) : defaultYFormat)}
           />
           <Tooltip
             cursor={{ stroke: theme.muted, strokeWidth: 1, strokeDasharray: "3 3" }}

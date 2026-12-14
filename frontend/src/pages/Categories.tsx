@@ -26,6 +26,7 @@ import { formatCurrency, fillLastMonths } from "@/lib/utils";
 import { mtdVsProratedPrior } from "@/lib/statFormat";
 import type { Category, CategorySummary } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
+import { toCondition } from "@/lib/transactionTable";
 
 export function Categories() {
   const { data: categories = [], isLoading, isError, refetch } = useQuery(queries.categories());
@@ -197,6 +198,16 @@ function CategoryDetail({ id, allCategories, onNavigate }: {
   const [draftName, setDraftName] = useState("");
   const [merchantFilter, setMerchantFilter] = useState<string | null>(null);
   const [monthFilter, setMonthFilter] = useState<string | null>(null);
+  // The charts' drill-down as filter pills. The merchant chart names a
+  // merchant ("Unknown" for none); the table filters by the id behind it.
+  const merchantId = merchantFilter && merchantFilter !== "Unknown"
+    ? transactions.find((t) => t.merchant_name === merchantFilter)?.merchant_id ?? null
+    : null;
+  const drillDown = [
+    ...(monthFilter ? [toCondition({ field: "transaction_date", operator: "month", value: monthFilter })] : []),
+    ...(merchantFilter === "Unknown" ? [toCondition({ field: "merchant_id", operator: "blank" })] : []),
+    ...(merchantId ? [toCondition({ field: "merchant_id", operator: "equals", value: merchantId })] : []),
+  ];
   const setParent = useMutation({
     mutationFn: (parentId: string | null) =>
       api.patch(`/categories/${id}`, { parent_id: parentId }),
@@ -381,14 +392,7 @@ function CategoryDetail({ id, allCategories, onNavigate }: {
                     columns={["date", "description", "merchant", "amount"]}
                     resetKey={`${id}-${monthFilter}-${merchantFilter}`}
                     exportScope={{ category_id: id }}
-                    initialFilters={[
-                      ...(monthFilter ? [{ _key: 1, field: "transaction_date", operator: "month", value: monthFilter }] : []),
-                      ...(merchantFilter
-                        ? [merchantFilter === "Unknown"
-                            ? { _key: 2, field: "merchant_name", operator: "blank", value: "" }
-                            : { _key: 2, field: "merchant_name", operator: "equals", value: merchantFilter }]
-                        : []),
-                    ]}
+                    initialFilters={drillDown}
                   />
                 )}
               </CardContent>

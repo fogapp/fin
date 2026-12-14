@@ -87,4 +87,57 @@ RSpec.describe MarketData::CrossCheck do
     expect(result.skipped).to eq(1)
     expect(result.mismatched).to eq(0)
   end
+
+  describe "when the second source is out of allowance" do
+    let(:other) { create(:security, ticker: "MSFT", instrument_class: "equity") }
+
+    before do
+      SecurityWatch.create!(security: other, household: household)
+      InstrumentDataLink.create!(security: other, capability: MarketData::Capability::Candles,
+                                 provider: MarketData::Provider::Tiingo)
+      [ security, other ].each do |sec|
+        create(:candle, security: sec, date: Date.current - 2, close: 200, adjusted_close: 200, source: "tiingo")
+      end
+    end
+
+    it "stops asking after the first refusal instead of collecting one per instrument" do
+      stub = stub_request(:get, %r{www\.alphavantage\.co/query})
+        .to_return(status: 200, body: { "Information" => "25 requests per day" }.to_json)
+
+      result = described_class.run(pace: false)
+
+      expect(stub).to have_been_requested.once
+      expect(result).to have_attributes(checked: 0, skipped: 2)
+    end
+
+    it "leaves the provider's reserve for search and news" do
+      MarketData::Quota.store = ActiveSupport::Cache::MemoryStore.new
+      limit = MarketData::Quota.limits(MarketData::Provider::AlphaVantage).fetch(:day)
+      (limit - described_class::RESERVE.fetch(MarketData::Provider::AlphaVantage)).times do
+        MarketData::Quota.record(MarketData::Provider::AlphaVantage)
+      end
+      stub = stub_request(:get, %r{www\.alphavantage\.co/query})
+
+      result = described_class.run(pace: false)
+
+      expect(stub).not_to have_been_requested
+      expect(result.skipped).to eq(2)
+    ensure
+      MarketData::Quota.store = nil
+    end
+  end
+
+  it "checks only instruments someone still holds, watches or benchmarks against" do
+    gone = create(:security, ticker: "GONE", instrument_class: "equity")
+    InstrumentDataLink.create!(security: gone, capability: MarketData::Capability::Candles,
+                               provider: MarketData::Provider::Tiingo)
+    day = Date.current - 2
+    store_candle(day, 200.0)
+    stub = stub_alpha_vantage_daily(day => 200.0)
+
+    result = described_class.run(pace: false)
+
+    expect(stub).to have_been_requested.once
+    expect(result).to have_attributes(checked: 1, clean: 1, skipped: 0)
+  end
 end

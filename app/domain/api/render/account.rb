@@ -14,6 +14,7 @@ module Api
                                             .group(:account_id)
                                             .sum(:market_value)
         loan_by_account = ::Loan.where.not(account_id: nil).pluck(:account_id, :id).to_h
+        groups_by_account = account_groups_by_account
 
         ::Account.includes(:broker, :plaid_accounts).order("brokers.name", "accounts.name").map do |a|
           cash_count, cash_latest = cash_stats[a.id]
@@ -25,7 +26,8 @@ module Api
             investment_transaction_count: inv_count || 0,
             portfolio_value:              portfolio_value[a.id].to_f,
             latest_transaction_date:      latest,
-            linked_loan_id:               loan_by_account[a.id]
+            linked_loan_id:               loan_by_account[a.id],
+            account_groups:               groups_by_account.fetch(a.id, [])
           )
         end
       end
@@ -56,6 +58,20 @@ module Api
       end
 
       private
+
+      # { account_id => [{id:, name:}] } in the household's group order —
+      # one query, so the list (and list_accounts) can say which roll-ups
+      # each account counts toward.
+      sig { returns(T::Hash[String, T::Array[T::Hash[Symbol, String]]]) }
+      def account_groups_by_account
+        ::AccountGroupMembership
+          .joins(:account_group)
+          .order("account_groups.position", "account_groups.created_at")
+          .pluck(:account_id, "account_groups.id", "account_groups.name")
+          .each_with_object(Hash.new { |h, k| h[k] = [] }) do |(account_id, id, name), out|
+            out[account_id] << { id: id, name: name }
+          end
+      end
 
       sig { params(model: T.untyped, date_column: Symbol).returns(T::Hash[T.untyped, [ Integer, T.nilable(Date) ]]) }
       def ledger_stats(model, date_column)

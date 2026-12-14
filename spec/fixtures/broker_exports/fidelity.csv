@@ -1,0 +1,21 @@
+﻿
+
+Run Date,Account,Account Number,Action,Symbol,Description,Type,Price ($),Quantity,Commission ($),Fees ($),Accrued Interest ($),Amount ($),Settlement Date
+03/27/2026,"Individual","Z23456789","YOU SOLD VANGUARD INDEX FDS TOTAL STK MKT (VTI) (Cash)",VTI,"VANGUARD INDEX FDS TOTAL STK MKT",Cash,290.12,-5,,0.03,,1450.57,03/30/2026
+03/20/2026,"Individual","Z23456789","FOREIGN TAX PAID TAIWAN SEMICONDUCTOR MANUFACTURING S... (TSM) (Cash)",TSM,"TAIWAN SEMICONDUCTOR MANUFACTURING SPON",Cash,,0.000,,,,-4.11,
+03/20/2026,"Individual","Z23456789","DIVIDEND RECEIVED TAIWAN SEMICONDUCTOR MANUFACTURING S... (TSM) (Cash)",TSM,"TAIWAN SEMICONDUCTOR MANUFACTURING SPON",Cash,,0.000,,,,19.58,
+03/16/2026,"Rollover IRA","Z98765432","REINVESTMENT FIDELITY 500 INDEX FUND (FXAIX) (Cash)",FXAIX,"FIDELITY 500 INDEX FUND",Cash,212.40,0.211,,,,-44.82,
+03/16/2026,"Rollover IRA","Z98765432","DIVIDEND RECEIVED FIDELITY 500 INDEX FUND (FXAIX) (Cash)",FXAIX,"FIDELITY 500 INDEX FUND",Cash,,0.000,,,,44.82,
+03/16/2026,"Rollover IRA","Z98765432","LONG-TERM CAP GAIN FIDELITY 500 INDEX FUND (FXAIX) (Cash)",FXAIX,"FIDELITY 500 INDEX FUND",Cash,,0.000,,,,12.06,
+03/02/2026,"Individual","Z23456789","REINVESTMENT FIDELITY GOVERNMENT MONEY MARKET (SPAXX) (Cash)",SPAXX**,"FIDELITY GOVERNMENT MONEY MARKET",Cash,1.00,6.42,,,,-6.42,
+02/24/2026,"Rollover IRA","Z98765432","TRANSFERRED FROM VS Z23-456789-1 FIDELITY 500 INDEX FUND (FXAIX) (Cash)",FXAIX,"FIDELITY 500 INDEX FUND",Cash,,12.5,,,,0.00,
+02/18/2026,"Individual","Z23456789","FEE CHARGED LATE SETTLEMENT (Cash)", ,"No Description",Cash,,0.000,,,,-15.00,
+02/10/2026,"Individual","Z23456789","YOU BOUGHT VANGUARD INDEX FDS TOTAL STK MKT (VTI) (Cash)",VTI,"VANGUARD INDEX FDS TOTAL STK MKT",Cash,284.90,10,0.00,,,-2849.00,02/11/2026
+02/05/2026,"Individual","Z23456789","DISTRIBUTION NVIDIA CORP (NVDA) (Cash)",NVDA,"NVIDIA CORP",Cash,,9,,,,0.00,
+02/02/2026,"Individual","Z23456789","ELECTRONIC FUNDS TRANSFER RECEIVED (Cash)", ,"No Description",Cash,,0.000,,,,5000,
+
+
+
+"The data and information in this spreadsheet is provided to you solely for your use and is not for distribution. The spreadsheet is provided for informational purposes only, and is not intended to provide advice."
+"Brokerage services are provided by Fidelity Brokerage Services LLC (FBS), 900 Salem Street, Smithfield, RI 02917. Custody and other services provided by National Financial Services LLC (NFS), Member NYSE, SIPC."
+"Date downloaded 03/31/2026 9:14 am"

@@ -85,7 +85,7 @@ RSpec.describe "fog-integration/1 surface", type: :request do
     it "refuses an offer it does not make, and a consumer that is not an app name" do
       ask(offer: "everything")
       expect(response).to have_http_status(:unprocessable_content)
-      expect(json["errors"].first).to include("finance")
+      expect(json["errors"].first).to include("finance").and include("filing")
 
       ask(consumer: "Not An App")
       expect(response).to have_http_status(:unprocessable_content)
@@ -286,6 +286,131 @@ RSpec.describe "fog-integration/1 surface", type: :request do
       expect(json["active"]).to be(false)
       get "/api/v1/fog_connections/#{ticket}", headers: admin_headers
       expect(json["state"]).to eq("declined")
+    end
+  end
+
+  # The second offer: the same consent, a token that may also attach links.
+  describe "the filing offer, end to end" do
+    def ask_filing = ask(consumer: "clerk", offer: "filing")
+
+    it "is shown to the admin with what it grants" do
+      ask_filing
+      ticket = json["consent"].delete_prefix("/connect/")
+      get "/api/v1/fog_connections/#{ticket}", headers: admin_headers
+
+      expect(json).to include("consumer" => "clerk", "state" => "pending")
+      expect(json["offer"]).to include("id" => "filing", "title" => "Filing", "scope" => "filing")
+      expect(json["offer"]["blurb"]).to include("attach links to transactions").and include("cannot change anything else")
+    end
+
+    it "mints a filing token for the app, claimed as FIN_FILING_TOKEN, which reads, links, and changes nothing else" do
+      ask_filing
+      expect(response).to have_http_status(:accepted)
+      id = json["id"]
+      ticket = json["consent"].delete_prefix("/connect/")
+
+      claim(id)
+      expect(response).to have_http_status(:conflict)
+
+      back = approve!(ticket)
+      expect(back).to end_with("result=approved")
+      minted = FogIntegration.unscoped.find(id).api_token
+      expect(minted).to have_attributes(name: "fog: clerk", app: "clerk", scope: ApiToken::Scope::Filing, user: admin)
+      expect(ActivityEntry.find_by!(event: "integration.approved").summary)
+        .to eq("Test User let clerk read Fin and attach links to transactions: a filing API token in their name")
+
+      claim(id)
+      expect(response).to have_http_status(:ok)
+      expect(json["secrets"].keys).to eq([ "FIN_FILING_TOKEN" ])
+      secret = json.dig("secrets", "FIN_FILING_TOKEN")
+      claim(id)
+      expect(response).to have_http_status(:gone)
+
+      # Search for the payment, follow the feed, leave the link.
+      txn = create(:cash_transaction, amount: -245.00, transaction_date: Date.new(2026, 11, 12))
+      get "/api/v1/cash_transactions", params: { amount_abs: "245.00", from: "2026-11-09", to: "2026-11-15" }, headers: bearer(secret)
+      expect(json.map { |row| row["id"] }).to eq([ txn.id ])
+      get "/api/v1/cash_transactions/changes", headers: bearer(secret)
+      cursor = json["cursor"]
+
+      link = { app: "stamp", kind: "message", external_id: "msg-81", label: "Receipt from Lincoln Elementary",
+               url: "https://stamp.home.example/messages/msg-81", source_key: "receipt:msg-81" }
+      post "/api/v1/cash_transactions/#{txn.id}/links", params: { link: link }, headers: bearer(secret), as: :json
+      expect(response).to have_http_status(:created)
+      expect(json["source_app"]).to eq("clerk")
+      link_id = json["id"]
+      post "/api/v1/cash_transactions/#{txn.id}/links", params: { link: link }, headers: bearer(secret), as: :json
+      expect(response).to have_http_status(:ok)
+      expect(json["id"]).to eq(link_id)
+
+      get "/api/v1/cash_transactions/changes", params: { after: cursor }, headers: bearer(secret)
+      expect(json["transactions"].sole["links"].sole).to include("id" => link_id, "source_app" => "clerk")
+
+      # A person's link is not the app's to remove; its own is.
+      post "/api/v1/cash_transactions/#{txn.id}/links", headers: admin_headers, as: :json,
+        params: { link: { app: "hub", label: "Entry", url: "https://hub.home.example/e/1" } }
+      persons = json["id"]
+      delete "/api/v1/cash_transactions/#{txn.id}/links/#{persons}", headers: bearer(secret)
+      expect(response).to have_http_status(:forbidden)
+
+      patch "/api/v1/cash_transactions/#{txn.id}", params: { memo: "x" }, headers: bearer(secret), as: :json
+      expect(response).to have_http_status(:forbidden)
+      expect(json["error"]).to eq("This token can only read Fin and attach links to transactions, not change anything else.")
+      post "/api/v1/api_tokens", params: { name: "escalate" }, headers: bearer(secret), as: :json
+      expect(response).to have_http_status(:forbidden)
+
+      delete "/api/v1/cash_transactions/#{txn.id}/links/#{link_id}", headers: bearer(secret)
+      expect(response).to have_http_status(:no_content)
+
+      # Status, then revocation by fog.
+      get "/fog/integrations/#{id}", headers: fog_headers
+      expect(json).to include("active" => true)
+      expect(json["last_activity_at"]).to be_present
+
+      delete "/fog/integrations/#{id}", headers: fog_headers
+      expect(response).to have_http_status(:no_content)
+      expect(ApiToken.authenticate(secret)).to be_nil
+      expect(ActivityEntry.find_by!(event: "integration.revoked").summary)
+        .to eq("fog disconnected clerk from Fin: its filing API token is revoked")
+      get "/api/v1/cash_transactions", headers: bearer(secret)
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it "can be declined, minting nothing" do
+      ask_filing
+      id = json["id"]
+      ticket = json["consent"].delete_prefix("/connect/")
+      post "/api/v1/fog_connections/#{ticket}/decline", headers: admin_headers
+      expect(json["state"]).to eq("declined")
+      expect(ApiToken.unscoped.where(name: "fog: clerk")).not_to exist
+      claim(id)
+      expect(response).to have_http_status(:conflict)
+    end
+
+    it "leaves the finance offer minting a read token, now named for its app" do
+      id, ticket = asked!
+      approve!(ticket)
+      expect(FogIntegration.unscoped.find(id).api_token).to have_attributes(scope: ApiToken::Scope::Read, app: "newtab")
+    end
+  end
+
+  # fog reads the offers from fog.yaml; Fin answers for them from
+  # FogIntegrations::OFFERS. The two must say the same thing.
+  describe "fog.yaml" do
+    let(:declared) { YAML.load_file(Rails.root.join("fog.yaml")).dig("integrations", "offers") }
+
+    it "declares exactly the offers Fin makes, in the same words, each with consent" do
+      expect(declared.map { |o| o["id"] }).to eq(FogIntegrations::OFFERS.keys)
+      declared.each do |offer|
+        made = FogIntegrations::OFFERS.fetch(offer["id"])
+        expect(offer).to include("title" => made.title, "blurb" => made.blurb, "consent" => true,
+          "secrets" => [ made.secret ], "env" => { "FIN_URL" => "{{url}}", "FIN_PUBLIC_URL" => "{{public_url}}" })
+        expect(offer["capabilities"]).to be_present
+      end
+    end
+
+    it "names the filing offer's secret FIN_FILING_TOKEN" do
+      expect(declared.find { |o| o["id"] == "filing" }["secrets"]).to eq([ "FIN_FILING_TOKEN" ])
     end
   end
 

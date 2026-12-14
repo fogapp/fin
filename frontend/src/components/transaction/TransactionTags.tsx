@@ -5,6 +5,7 @@ import { queries } from "@/api/queries";
 import { Input } from "@/components/ui/input";
 import { useTransactionMutations } from "@/hooks/mutations/useTransactionMutations";
 import type { CashTransaction } from "@/api/types";
+import { Hint } from "@/fog-ui/fog/hint";
 
 /** A transaction's tag pills with an inline search-or-create picker — shared
  *  by the transaction drawer and the detail page. */
@@ -45,13 +46,15 @@ export function TransactionTags({ tx, label = "Tags" }: { tx: CashTransaction; l
             className="group flex items-center gap-1 rounded-full border border-primary/30 bg-primary/8 px-2.5 py-0.5 text-xs text-primary"
           >
             {tag.name}
-            <button
-              onClick={() => removeTag.mutate(tag.id)}
-              className="rounded-full opacity-50 hover:opacity-100 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              aria-label={`Remove tag ${tag.name}`}
-            >
-              <X size={10} />
-            </button>
+            <Hint text="Remove tag">
+              <button
+                onClick={() => removeTag.mutate(tag.id)}
+                className="rounded-full opacity-50 hover:opacity-100 transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label={`Remove tag ${tag.name}`}
+              >
+                <X size={10} />
+              </button>
+            </Hint>
           </span>
         ))}
 

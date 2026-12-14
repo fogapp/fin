@@ -21,6 +21,7 @@ export { curveFor, DENSE_SERIES_THRESHOLD } from "./common";
 export type { CurveMode } from "./common";
 export { BarChart } from "./BarChart";
 export { AreaChart } from "./AreaChart";
+export { FanChart } from "./FanChart";
 export { Sparkline } from "./Sparkline";
 export { PieChart } from "./PieChart";
 export type { PieSlice, PieDatum } from "./PieChart";

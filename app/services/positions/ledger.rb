@@ -11,10 +11,20 @@ module Positions
     Totals = Struct.new(:quantity, :cost, :first_acquired_on, keyword_init: true)
 
     # Quantities and costs are normalized with ABS: providers disagree on
-    # whether a sale's quantity/cost is negative. Cost prefers cost_usd, then
-    # amount_usd. Cost never goes below zero (proceeds beyond basis are a
-    # realized gain, not negative basis).
+    # whether a sale's quantity/cost is negative. An acquisition's cost
+    # prefers cost_usd, then amount_usd.
+    #
+    # A disposal relieves its own cost_usd when the source reports one (a
+    # custodian's basis for the shares sold). Without one it relieves the
+    # average cost of what was held at the time — never its proceeds: Plaid
+    # and Coinbase sales carry only amount_usd, and relieving that took a
+    # gain out of the remaining shares' basis (buy 10 for $1,000, sell 5 for
+    # $750, and the 5 left were carried at $250). Cost never goes below zero.
     COST_SQL = "ABS(COALESCE(cost_usd, amount_usd, 0))"
+    # Cost of the rows in a group that carry their own cost_usd.
+    REPORTED_COST_SQL = "COALESCE(SUM(ABS(cost_usd)), 0)"
+    # Quantity of the rows in a group that don't — relieved at average cost.
+    UNCOSTED_QTY_SQL  = "COALESCE(SUM(CASE WHEN cost_usd IS NULL THEN quantity END), 0)"
 
     # Quantities are in the instrument's current share units (see
     # SplitAdjustment): 10 shares bought before a 4:1 split net as 40, the
@@ -36,28 +46,55 @@ module Positions
         [ "transaction_types.category IN (?)", Rebuild::INBOUND_CATEGORIES ]
       ))
 
-      quantities = ledger.group(:account_id, :security_id, inbound, :trade_date).sum(:quantity)
-      costs = ledger.group(:account_id, :security_id, inbound)
-                    .pluck(:account_id, :security_id, inbound,
-                           Arel.sql("COALESCE(SUM(#{COST_SQL}), 0)"), Arel.sql("MIN(trade_date)"))
-      splits = SplitAdjustment.splits_by_security(quantities.keys.map { |key| key[1] }.uniq)
+      # One row per pair, direction and day: [account_id, security_id,
+      # inbound?, trade_date, quantity, cost (inbound) / reported cost
+      # (outbound), quantity without a reported cost].
+      days = ledger.group(:account_id, :security_id, inbound, :trade_date)
+                   .pluck(:account_id, :security_id, inbound, :trade_date, Arel.sql("COALESCE(SUM(quantity), 0)"),
+                          Arel.sql("COALESCE(SUM(#{COST_SQL}), 0)"), Arel.sql(REPORTED_COST_SQL), Arel.sql(UNCOSTED_QTY_SQL))
+      splits = SplitAdjustment.splits_by_security(days.map { |row| row[1] }.uniq)
 
-      # Net split-adjusted quantity per pair and direction, ABS'd as a whole.
-      net_qty = Hash.new { |h, k| h[k] = BigDecimal("0") }
-      quantities.each do |(account_id, security_id, is_inbound, date), qty|
-        net_qty[[ account_id, security_id, is_inbound ]] += qty.to_d * SplitAdjustment.factor(splits[security_id], date)
-      end
+      days.group_by { |row| row.first(2) }.to_h do |pair, rows|
+        factor = ->(date) { SplitAdjustment.factor(splits[pair.last], date) }
+        # Net split-adjusted quantity per direction, ABS'd as a whole.
+        bought = rows.select { |r| r[2] }.sum(BigDecimal("0")) { |r| r[4].to_d * factor.call(r[3]) }.abs
+        sold   = rows.reject { |r| r[2] }.sum(BigDecimal("0")) { |r| r[4].to_d * factor.call(r[3]) }.abs
+        first_acquired_on = rows.select { |r| r[2] }.map { |r| r[3] }.min
 
-      directions = costs.to_h { |account_id, security_id, is_inbound, cost, first| [ [ account_id, security_id, is_inbound ], [ cost, first ] ] }
-      directions.keys.map { |key| key.first(2) }.uniq.to_h do |pair|
-        bought_cost, first_acquired_on = directions[[ *pair, true ]]
-        sold_cost, _ = directions[[ *pair, false ]]
-        quantity = net_qty.fetch([ *pair, true ], BigDecimal("0")).abs - net_qty.fetch([ *pair, false ], BigDecimal("0")).abs
-        cost = [ bought_cost.to_d - sold_cost.to_d, BigDecimal("0") ].max
-
-        [ pair, Totals.new(quantity: quantity, cost: cost, first_acquired_on: first_acquired_on) ]
+        [ pair, Totals.new(quantity: bought - sold, cost: replay_cost(rows, factor), first_acquired_on: first_acquired_on) ]
       end
     end
+
+    # The pair's remaining cost, walked day by day (acquisitions before
+    # disposals on the same day) so a disposal without a reported cost
+    # relieves the average cost of what was held at that point.
+    sig { params(rows: T::Array[T::Array[T.untyped]], factor: T.proc.params(date: Date).returns(BigDecimal)).returns(BigDecimal) }
+    def self.replay_cost(rows, factor)
+      held = BigDecimal("0")
+      cost = BigDecimal("0")
+      rows.sort_by { |r| [ r[3], r[2] ? 0 : 1 ] }.each do |_, _, is_inbound, date, qty, inbound_cost, reported, uncosted|
+        quantity = (qty.to_d * factor.call(date)).abs
+        if is_inbound
+          # `held` runs signed, like the quantity it totals: below zero, the
+          # ledger has sold shares it never saw bought (history before the
+          # ledger began, or a short). Shares that only bring it back to zero
+          # aren't held afterwards, so they add no basis.
+          owed = [ -held, BigDecimal("0") ].max
+          kept = [ quantity - owed, BigDecimal("0") ].max
+          cost += quantity.positive? ? inbound_cost.to_d * kept / quantity : inbound_cost.to_d
+          held += quantity
+        else
+          averaged = (uncosted.to_d * factor.call(date)).abs
+          relief = reported.to_d + (held.positive? ? cost * [ averaged, held ].min / held : BigDecimal("0"))
+          cost = [ cost - relief, BigDecimal("0") ].max
+          held -= quantity
+          # Nothing left holds the basis a reported cost failed to relieve.
+          cost = BigDecimal("0") unless held.positive?
+        end
+      end
+      cost
+    end
+    private_class_method :replay_cost
 
     sig { returns(Totals) }
     def self.empty_totals

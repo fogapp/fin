@@ -16,9 +16,12 @@ module Api
         tracked = tracked_securities
         stats   = ::MarketData::DailyStats.call(tracked.map(&:id) + benchmark_securities.map(&:id))
 
+        index_rows = indices(stats)
         {
-          as_of:   Date.current.to_s,
-          indices: indices(stats),
+          # The date of the prices on the page, not of the request: the
+          # header used to read "as of today" over week-old closes.
+          as_of:   index_rows.filter_map { |row| row[:date] }.max || Date.current.to_s,
+          indices: index_rows,
           movers:  movers(tracked, stats),
           news:    news(tracked)
         }

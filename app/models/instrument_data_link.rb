@@ -13,6 +13,11 @@ class InstrumentDataLink < ApplicationRecord
   scope :enabled, -> { where(disabled: false) }
 
   BACKOFF_BASE = 30.minutes
+  # A provider that says "no such symbol" (or answers with nothing) this many
+  # times running isn't going to start pricing the instrument: stop asking.
+  # Only permanent answers count — an outage never disables a link. A manual
+  # refresh or a repin re-enables it.
+  DISABLE_AFTER = 4
 
   def in_backoff?
     attempted_at = last_attempt_at
@@ -27,8 +32,16 @@ class InstrumentDataLink < ApplicationRecord
             last_attempt_at: Time.current, last_error: nil)
   end
 
-  def record_failure!(error)
-    update!(consecutive_failures: consecutive_failures + 1,
+  def record_failure!(error, permanent: false)
+    failures = consecutive_failures + 1
+    update!(consecutive_failures: failures,
+            disabled: disabled || (permanent && failures >= DISABLE_AFTER),
             last_attempt_at: Time.current, last_error: error.to_s.truncate(255))
+  end
+
+  # Clears backoff and re-enables the link — a person asked for this
+  # instrument again.
+  def reset_health!
+    update!(consecutive_failures: 0, disabled: false, last_error: nil)
   end
 end

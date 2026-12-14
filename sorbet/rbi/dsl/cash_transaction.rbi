@@ -654,6 +654,20 @@ class CashTransaction
     sig { params(value: T::Enumerable[::Tag]).void }
     def tags=(value); end
 
+    sig { returns(T::Array[T.untyped]) }
+    def transaction_link_ids; end
+
+    sig { params(ids: T::Array[T.untyped]).returns(T::Array[T.untyped]) }
+    def transaction_link_ids=(ids); end
+
+    # This method is created by ActiveRecord on the `CashTransaction` class because it declared `has_many :transaction_links`.
+    # 🔗 [Rails guide for `has_many` association](https://guides.rubyonrails.org/association_basics.html#the-has-many-association)
+    sig { returns(::TransactionLink::PrivateCollectionProxy) }
+    def transaction_links; end
+
+    sig { params(value: T::Enumerable[::TransactionLink]).void }
+    def transaction_links=(value); end
+
     sig { returns(T.nilable(::Transfer)) }
     def transfer; end
 
@@ -1439,6 +1453,51 @@ class CashTransaction
     sig { void }
     def merchant_id_will_change!; end
 
+    sig { returns(T::Boolean) }
+    def pending; end
+
+    sig { params(value: T::Boolean).returns(T::Boolean) }
+    def pending=(value); end
+
+    sig { returns(T::Boolean) }
+    def pending?; end
+
+    sig { returns(T.nilable(T::Boolean)) }
+    def pending_before_last_save; end
+
+    sig { returns(T.untyped) }
+    def pending_before_type_cast; end
+
+    sig { returns(T::Boolean) }
+    def pending_came_from_user?; end
+
+    sig { returns(T.nilable([T::Boolean, T::Boolean])) }
+    def pending_change; end
+
+    sig { returns(T.nilable([T::Boolean, T::Boolean])) }
+    def pending_change_to_be_saved; end
+
+    sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
+    def pending_changed?(from: T.unsafe(nil), to: T.unsafe(nil)); end
+
+    sig { returns(T.nilable(T::Boolean)) }
+    def pending_in_database; end
+
+    sig { returns(T.nilable([T::Boolean, T::Boolean])) }
+    def pending_previous_change; end
+
+    sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
+    def pending_previously_changed?(from: T.unsafe(nil), to: T.unsafe(nil)); end
+
+    sig { returns(T.nilable(T::Boolean)) }
+    def pending_previously_was; end
+
+    sig { returns(T.nilable(T::Boolean)) }
+    def pending_was; end
+
+    sig { void }
+    def pending_will_change!; end
+
     sig { returns(T.nilable(::Date)) }
     def post_date; end
 
@@ -1569,6 +1628,9 @@ class CashTransaction
     def restore_merchant_id!; end
 
     sig { void }
+    def restore_pending!; end
+
+    sig { void }
     def restore_post_date!; end
 
     sig { void }
@@ -1675,6 +1737,12 @@ class CashTransaction
 
     sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
     def saved_change_to_merchant_id?(from: T.unsafe(nil), to: T.unsafe(nil)); end
+
+    sig { returns(T.nilable([T::Boolean, T::Boolean])) }
+    def saved_change_to_pending; end
+
+    sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
+    def saved_change_to_pending?(from: T.unsafe(nil), to: T.unsafe(nil)); end
 
     sig { returns(T.nilable([T.nilable(::Date), T.nilable(::Date)])) }
     def saved_change_to_post_date; end
@@ -2134,6 +2202,9 @@ class CashTransaction
 
     sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
     def will_save_change_to_merchant_id?(from: T.unsafe(nil), to: T.unsafe(nil)); end
+
+    sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
+    def will_save_change_to_pending?(from: T.unsafe(nil), to: T.unsafe(nil)); end
 
     sig { params(from: T.untyped, to: T.untyped).returns(T::Boolean) }
     def will_save_change_to_post_date?(from: T.unsafe(nil), to: T.unsafe(nil)); end

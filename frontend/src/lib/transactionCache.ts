@@ -63,6 +63,39 @@ export function updateTransactionInCaches(qc: QueryClient, updated: CashTransact
   });
 }
 
+/**
+ * Drop one link from a transaction's `links` in every cached copy of the row.
+ * The link DELETE answers 204 rather than the updated row, and removing a link
+ * changes nothing else about it, so the same list shapes
+ * updateTransactionInCaches handles are edited in place.
+ */
+export function removeLinkFromCaches(qc: QueryClient, txId: string, linkId: string) {
+  const withoutLink = (t: CashTransaction): CashTransaction =>
+    t.id === txId && t.links?.some((l) => l.id === linkId)
+      ? { ...t, links: t.links.filter((l) => l.id !== linkId) }
+      : t;
+  const mapList = (list: CashTransaction[]): CashTransaction[] => {
+    const next = list.map(withoutLink);
+    return next.some((t, i) => t !== list[i]) ? next : list;
+  };
+
+  qc.setQueriesData<unknown>({ queryKey: keys.cashTransactions }, (data: unknown) => {
+    if (!data) return data;
+    if (Array.isArray(data)) return mapList(data as CashTransaction[]);
+
+    if (typeof data === "object") {
+      const d = data as Record<string, unknown>;
+      if (Array.isArray(d.transactions)) {
+        const next = mapList(d.transactions as CashTransaction[]);
+        return next !== d.transactions ? { ...d, transactions: next } : data;
+      }
+      if ((d as { id?: string }).id === txId) return withoutLink(d as unknown as CashTransaction);
+    }
+
+    return data;
+  });
+}
+
 // Aggregate views derived from transaction data. Invalidation uses the default
 // refetchType ("active"): queries visible right now refetch immediately, while
 // everything else is just marked stale and refetches on its next mount — so a

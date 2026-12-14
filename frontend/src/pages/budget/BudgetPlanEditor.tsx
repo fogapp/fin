@@ -13,6 +13,7 @@ import { monthLabel } from "@/lib/monthLabel";
 import { AmountInput } from "./AmountInput";
 import { orderedLines } from "./budgetGroups";
 import { formatMonthShort } from "./budgetMonth";
+import { Hint } from "@/fog-ui/fog/hint";
 
 export interface LineChange {
   planned?: number;
@@ -175,22 +176,23 @@ function PlanRow({ line, suggestion, loading, onSetLine, onStopLine }: {
           <option value="monthly">per month</option>
           <option value="yearly">per year</option>
         </Select>
-        <button
-          type="button"
-          onClick={async () => {
-            if (await confirm({
-              title: `Stop budgeting ${line.category_name}?`,
-              description: "Its spending moves to Everything else from this month on. Earlier months keep their budget.",
-              confirmLabel: "Stop budgeting",
-              destructive: true,
-            })) onStopLine(line);
-          }}
-          className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-          aria-label={`Stop budgeting ${line.category_name}`}
-          title="Stop budgeting this category"
-        >
-          <Trash2 size={14} />
-        </button>
+        <Hint text="Stop budgeting this category">
+          <button
+            type="button"
+            onClick={async () => {
+              if (await confirm({
+                title: `Stop budgeting ${line.category_name}?`,
+                description: "Its spending moves to Everything else from this month on. Earlier months keep their budget.",
+                confirmLabel: "Stop budgeting",
+                destructive: true,
+              })) onStopLine(line);
+            }}
+            className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            aria-label={`Stop budgeting ${line.category_name}`}
+          >
+            <Trash2 size={14} />
+          </button>
+        </Hint>
       </div>
     </li>
   );

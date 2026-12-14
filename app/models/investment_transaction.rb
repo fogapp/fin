@@ -25,6 +25,7 @@ class InvestmentTransaction < ApplicationRecord
 
   validates :trade_date, :source_row_hash, presence: true
   validates :source_row_hash, uniqueness: true
+  validates :origin, inclusion: { in: LedgerOrigin::ALL }
 
   # Keep the ledger-derived position for this pair current. The rebuild is
   # idempotent, so bursts (imports, syncs) simply converge. (Single

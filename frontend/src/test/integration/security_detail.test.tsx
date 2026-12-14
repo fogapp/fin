@@ -31,7 +31,10 @@ const ME_PAYLOAD = {
 function daysAgo(n: number): string {
   const d = new Date();
   d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0, 10);
+  // A local calendar date, as priceAgeDays reads it. toISOString() is UTC,
+  // which in the evening west of Greenwich is already tomorrow.
+  const pad = (v: number) => String(v).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 const AAPL_DETAIL: SecurityDetail = {
@@ -209,7 +212,7 @@ describe("Security detail: header and stats", () => {
     renderApp({ initialPath: "/market/AAPL", initialToken: "tok" });
     await screen.findByText("+14.83% (+$27.44) 1Y");
 
-    fireEvent.click(screen.getByRole("tab", { name: "6M" }));
+    fireEvent.click(screen.getByRole("button", { name: "6M" }));
     expect(await screen.findByText("+14.83% (+$27.44) 6M")).toBeInTheDocument();
   });
 });
@@ -262,7 +265,7 @@ describe("Security detail: tabs", () => {
     renderApp({ initialPath: "/market/AAPL", initialToken: "tok" });
     await screen.findByText("Apple Inc");
 
-    fireEvent.click(screen.getByRole("tab", { name: "News" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "News" }), { button: 0, ctrlKey: false });
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith("/market/AAPL/news");
@@ -289,7 +292,7 @@ describe("Security detail: tabs", () => {
     renderApp({ initialPath: "/market/AAPL", initialToken: "tok" });
     await screen.findByText("Apple Inc");
 
-    fireEvent.click(screen.getByRole("tab", { name: "News" }));
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "News" }), { button: 0, ctrlKey: false });
     expect(await screen.findByText("No recent news found.")).toBeInTheDocument();
   });
 });
@@ -307,6 +310,20 @@ describe("Security detail: actions and errors", () => {
     await waitFor(() => {
       expect(apiMock.post).toHaveBeenCalledWith("/market/AAPL/refresh");
     });
+  });
+
+  it("re-asks for the price after a refresh — the sync runs in the background", async () => {
+    apiMock.post.mockResolvedValue({ status: "syncing", ticker: "AAPL", syncing: true } as never);
+    renderApp({ initialPath: "/market/AAPL", initialToken: "tok" });
+    await screen.findByText("Apple Inc");
+    const detailCalls = () => apiMock.get.mock.calls.filter(([path]) => path === "/market/AAPL").length;
+    const before = detailCalls();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: /Page actions/i }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Refresh prices/i }));
+
+    // Not immediately (the job hasn't run yet), but a couple of seconds on.
+    await waitFor(() => expect(detailCalls()).toBeGreaterThan(before), { timeout: 4000 });
   });
 
   it("shows 'Security not found' when the detail request fails", async () => {

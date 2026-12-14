@@ -61,8 +61,8 @@ Nothing here is mandatory. Pick what matches the data you have.
 | Provider | What it gives you | Get a key at | Free tier notes |
 |---|---|---|---|
 | **Plaid** | Bank, credit card, and brokerage accounts synced automatically | dashboard.plaid.com | Client ID + secret + environment: `sandbox` for test data, `production` for real accounts. Production needs Plaid's approval |
-| **Tiingo** | Daily price history for stocks, ETFs, mutual funds, and crypto. Preferred candle source | tiingo.com | 50 requests/hour, 1,000/day. Fin budgets 45/hour |
-| **Alpha Vantage** | Quotes, ticker search, company overviews, news. Fallback candle source | alphavantage.co | 25 requests/day free; Fin budgets 70 per sync run, so a paid tier is worth it if you hold many symbols |
+| **Tiingo** | Daily price history for stocks, ETFs, mutual funds, and crypto; intraday quotes; ticker search. Preferred price source | tiingo.com | 50 requests/hour, 1,000/day, 500 symbols/month. Fin tracks what it has spent and spreads the rest across the day |
+| **Alpha Vantage** | Company overviews and news. Fallback for candles and ticker search | alphavantage.co | 25 requests/day free, which Fin rations: a few overviews and news sweeps a day, with a reserve for search. Adjusted prices are a paid endpoint; a free key gets raw closes |
 | **CoinMarketCap** | Crypto spot quotes | coinmarketcap.com/api | Free tier is enough |
 | **Coinbase** | Coinbase accounts and trades | Coinbase Developer Platform, "Advanced Trade" API key | Key ID + secret |
 | **Alchemy** | Self-custody wallet balances and on-chain transactions on Ethereum, Base, Polygon, Arbitrum, Optimism | alchemy.com | API key; plus a Notify auth token and public base URL if you want webhook-driven syncs |
@@ -72,9 +72,14 @@ Nothing here is mandatory. Pick what matches the data you have.
 CoinGecko is used keylessly as a last-resort crypto candle source and needs
 no setup.
 
-**Recommended minimum:** Plaid for accounts, Tiingo for prices. Add Alpha
-Vantage if you want ticker search and news. Add CoinMarketCap if you hold
-crypto.
+**Recommended minimum:** Plaid for accounts, Tiingo for prices, quotes and
+ticker search. Add Alpha Vantage if you want company overviews and news. Add
+CoinMarketCap if you hold crypto Tiingo doesn't price.
+
+The request limits Fin assumes are the free tiers. On a paid plan, raise them
+with `TIINGO_REQUESTS_PER_HOUR`, `TIINGO_REQUESTS_PER_DAY` and
+`ALPHA_VANTAGE_REQUESTS_PER_DAY`; `/settings#topic=market` shows what has been
+spent against them.
 
 ### How Fin picks a price provider
 
@@ -85,9 +90,10 @@ provider wins:
 |---|---|
 | Candles (stocks/funds) | Tiingo, then Alpha Vantage |
 | Candles (crypto) | Tiingo, then CoinGecko |
-| Quotes (stocks) | Alpha Vantage |
-| Quotes (crypto) | CoinMarketCap |
-| Search, overviews, news | Alpha Vantage |
+| Quotes (stocks, ETFs) | Tiingo (IEX feed), every 15 minutes while the US market is open |
+| Quotes (crypto) | Tiingo, every 30 minutes; CoinMarketCap every 4 hours |
+| Ticker search | Tiingo, then Alpha Vantage; CoinGecko for crypto |
+| Overviews, news | Alpha Vantage |
 
 Adding or removing an integration re-pins every instrument automatically. The
 runner-up provider doubles as a daily cross-check: if two sources disagree on
@@ -194,8 +200,33 @@ row:
 | `Transaction Date` and `Post Date` | Credit card activity |
 | `Date`, `Description`, and `Amount` (or `Debit` and `Credit`) | A hand-kept spreadsheet, in Fin's own simple layout |
 
-The first four match specific institutions' export formats. For anything
-else, rearrange the export into the spreadsheet layout: `Date`,
+The first four match specific institutions' export formats.
+
+#### Brokerage history exports
+
+Fin also reads the transaction-history download of these brokers as it
+comes, preamble and disclaimers included:
+
+| Broker | Export | Account |
+|---|---|---|
+| Schwab | Accounts › History › Export (CSV), older and current layouts | From the title line of older files; otherwise the account you import from |
+| Fidelity | Activity & Orders › History › Download | Each row's account in the all-accounts download; otherwise the account you import from |
+| Vanguard | Download center CSV (`OfxDownload.csv`); the holdings section is skipped | Each row's account |
+| Interactive Brokers | Activity Statement › CSV (not Flex queries) | The statement's account |
+| Robinhood | Reports › Account activity (CSV) | The account you import from |
+
+The broker is detected from the header row, and the import dialog says which
+one it found (**Broker export**). Pick another there if a file is read as the
+wrong broker, or if it matches more than one. Rows that name another account
+go to the account with the same last four digits, or a new account under that
+broker. Buys, sells, dividends, capital gain distributions, reinvestments,
+interest, fees, withholding, deposits and transfers of shares each land on
+their own transaction type. Option trades, short sales, splits, mergers and
+return of capital are kept as records but never move a position (see
+`docs/investment-activity-audit.md`). Amounts in a currency other than USD keep
+only their local values.
+
+For anything else, rearrange the export into the spreadsheet layout: `Date`,
 `Description`, and `Amount` are required (negative for money out), and
 `Post Date`, `Category`, `Type`, `Memo`, and `Balance` are optional. The
 import dialog lists the columns, and an unrecognised header row is answered
@@ -209,22 +240,39 @@ From a shell:
 
 ```sh
 bin/rails import:csv FILE=path/to/export.csv BROKER="Fidelity"
+bin/rails import:csv FILE=History.csv PRESET=schwab ACCOUNT_ID=<account uuid>
 ```
 
 Adding a new institution format means a new importer under
-`app/services/importers/` and a detection rule in the dispatcher.
+`app/services/importers/` and a detection rule in the dispatcher. A new
+brokerage history export is a preset in `app/services/importers/presets/`.
 
 ---
 
 ## 4. Market data and watchlist
 
 Holdings are priced automatically once a candle provider is configured. The
-nightly sync at 5:00am spends each provider's budget in priority order:
-instruments you **hold**, then instruments you **watch**, then the benchmark
-indices (SPY, QQQ, DIA, IWM). Anything outside those tiers is never fetched.
+sync runs every hour and fetches only what is *due*: an instrument is asked
+for again after the US close is published (17:30 New York) and once more the
+next morning if that close hadn't arrived. A run with nothing due costs no
+requests, so running it again by hand or from a workflow is free. Requests go
+out in priority order: the benchmark ETFs (SPY, QQQ, DIA, IWM), then
+instruments you **watch**, then instruments you **hold**, largest position
+first. What one hour's allowance can't cover, the next hour continues.
+Anything outside those tiers is never fetched.
 
-- Watch a ticker from `/market` → **Add**. Fin searches Alpha Vantage if
-  configured, otherwise takes the symbol as typed.
+Between closes, stocks and ETFs get a spot quote every 15 minutes while the
+market is open, and crypto every 30 minutes round the clock.
+
+An instrument a provider repeatedly says it doesn't carry (a delisted
+ticker, an airdropped token) stops being asked for after four tries.
+`/settings#topic=market` lists those, along with anything failing and each
+provider's spent allowance; **Refresh prices** on the security's page tries
+it again.
+
+- Search from `/market`, or add a ticker with **+**. A hand-typed ticker is
+  checked against the search provider and refused if it doesn't exist; with
+  no provider able to answer, it is taken as typed.
 - Each security page at `/market/:id` shows candles, your transactions, news,
   and the provider currently pinned to it.
 - `/settings#topic=market` sets which columns the securities list shows.
@@ -274,7 +322,7 @@ from `/workflows/:id/runs`.
 
 | Workflow | What it does |
 |---|---|
-| Market data sync | Daily 05:00 price fetch |
+| Market data sync | An extra daily run of the hourly price sync (free when nothing is due) |
 | Crypto quotes sync | Every 4 hours |
 | Security news sync | Daily 06:00 |
 | Bank & card sync | Plaid every 6 hours |
@@ -439,11 +487,13 @@ in the instance time zone (Settings → Household → Time zone; default
 | 01:00 | Snapshot account balances |
 | 02:00 | Prune old activity |
 | 04:30 | Plaid sync |
-| 05:00 | Market prices |
+| hourly, :05 | Market prices that are due |
+| every 15 min | Spot quotes (stocks in market hours, crypto every 30 min) |
 | 05:40 | Cross-provider price check |
 | 05:45 | FX rates |
 | 06:00 | System audit |
 | 06:15 | Subscription detection; real estate (Mondays) |
+| 06:30 | Company overviews (missing, or 30+ days old; a few per day) |
 | 06:45 | Metrics refresh |
 | 07:00 | Equity vest scan |
 | 07:15 | Monthly review (1st of month) |

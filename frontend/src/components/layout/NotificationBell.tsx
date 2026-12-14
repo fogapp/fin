@@ -1,18 +1,17 @@
-import { useState } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import { Bell } from "lucide-react";
 import { queries } from "@/api/queries";
 import { api } from "@/api/client";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/fog-ui/ui/popover";
 import type { AppNotification, NotificationSeverity } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
 
-// ── Notification bell ─────────────────────────────────────────────────────────
-// Polls /notifications every minute; the badge shows the unread count and the
-// panel lists recent notifications with mark-read on click.
+// ── Notifications ─────────────────────────────────────────────────────────────
+// Polls /notifications every minute; the dock's bell shows the unread count and
+// the panel lists recent notifications with mark-read on click.
 
 const SEVERITY_DOT: Record<NotificationSeverity, string> = {
   info: "bg-primary",
@@ -21,7 +20,12 @@ const SEVERITY_DOT: Record<NotificationSeverity, string> = {
   critical: "bg-negative",
 };
 
-export function NotificationBell() {
+/**
+ * The notifications panel, opened from the bell in the sidebar's dock. It
+ * wraps the dock so the bell (`NotificationsTrigger`, which the dock fills
+ * in with its icon and badge) can open it from inside.
+ */
+export function NotificationsPopover({ children, onNavigate }: { children: ReactNode; onNavigate?: () => void }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
 
@@ -41,21 +45,8 @@ export function NotificationBell() {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <button
-          aria-label={unreadCount > 0 ? `Notifications (${unreadCount} unread)` : "Notifications"}
-          className="relative flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
-        >
-          <Bell size={16} />
-          {unreadCount > 0 && (
-            <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-tiny font-semibold leading-none text-primary-foreground">
-              {unreadCount > 99 ? "99+" : unreadCount}
-            </span>
-          )}
-        </button>
-      </PopoverTrigger>
-
-      <PopoverContent className="w-80 p-0" aria-label="Notifications">
+      {children}
+      <PopoverContent side="right" align="end" className="w-80 p-0" aria-label="Notifications">
         <div className="flex items-center justify-between border-b px-3 py-2">
           <p className="text-sm font-medium">Notifications</p>
           {unreadCount > 0 && (
@@ -77,12 +68,24 @@ export function NotificationBell() {
               key={n.id}
               notification={n}
               onRead={() => markRead.mutate(n.id)}
-              onNavigate={() => setOpen(false)}
+              onNavigate={() => {
+                setOpen(false);
+                onNavigate?.();
+              }}
             />
           ))}
         </div>
       </PopoverContent>
     </Popover>
+  );
+}
+
+/** The bell's button: the dock gives it its icon, badge and label. */
+export function NotificationsTrigger(props: ComponentProps<"button">) {
+  return (
+    <PopoverTrigger asChild>
+      <button type="button" {...props} />
+    </PopoverTrigger>
   );
 }
 

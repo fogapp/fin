@@ -1,11 +1,14 @@
-import * as RadixDialog from "@radix-ui/react-dialog";
+import { useRef } from "react";
 import { X } from "lucide-react";
+import { Dialog as RadixDialog } from "radix-ui";
+import { Dialog as FogDialog, DialogClose, DialogOverlay, DialogPortal, DialogTitle } from "@/fog-ui/ui/dialog";
 import { cn } from "@/lib/utils";
+import { RememberOpener } from "./opener";
 
 // ── Dialog ────────────────────────────────────────────────────────────────────
-// The app's one modal implementation, built on Radix Dialog so every modal gets
-// portal rendering, focus trap, scroll lock, Escape/overlay dismiss, and
-// role="dialog"/aria-modal for free. Compose:
+// The app's one modal implementation, built on fog-ui's dialog (Radix) so every
+// modal gets portal rendering, focus trap, scroll lock, Escape/overlay dismiss,
+// dialog semantics, and focus handed back to what opened it. Compose:
 //
 //   <Dialog open={open} onOpenChange={setOpen}>
 //     <DialogContent size="md">
@@ -18,17 +21,22 @@ import { cn } from "@/lib/utils";
 //     </DialogContent>
 //   </Dialog>
 
-export const Dialog = RadixDialog.Root;
+export const Dialog = FogDialog;
 
 interface DialogContentProps extends React.ComponentPropsWithoutRef<typeof RadixDialog.Content> {
   size?: "sm" | "md" | "lg";
 }
 
 export function DialogContent({ className, size = "md", children, ...props }: DialogContentProps) {
+  const openerRef = useRef<HTMLElement | null>(null);
   return (
-    <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+    <DialogPortal>
+      <DialogOverlay className="z-40 bg-black/40" />
       <RadixDialog.Content
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          openerRef.current?.focus();
+        }}
         aria-describedby={undefined}
         className={cn(
           "fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-full -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-xl border bg-card text-card-foreground shadow-xl focus:outline-none",
@@ -37,9 +45,10 @@ export function DialogContent({ className, size = "md", children, ...props }: Di
         )}
         {...props}
       >
+        <RememberOpener intoRef={openerRef} />
         {children}
       </RadixDialog.Content>
-    </RadixDialog.Portal>
+    </DialogPortal>
   );
 }
 
@@ -52,16 +61,16 @@ export function DialogHeader({ title, className, children }: {
 }) {
   return (
     <div className={cn("flex items-center justify-between border-b px-5 py-4", className)}>
-      <RadixDialog.Title asChild>
+      <DialogTitle asChild>
         <h2 className="font-semibold">{title}</h2>
-      </RadixDialog.Title>
+      </DialogTitle>
       {children}
-      <RadixDialog.Close
+      <DialogClose
         aria-label="Close"
         className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <X size={16} />
-      </RadixDialog.Close>
+      </DialogClose>
     </div>
   );
 }

@@ -200,7 +200,7 @@ describe("Tags: create", () => {
     renderApp({ initialPath: "/tags", initialToken: "tok" });
     await screen.findByText("vacation");
 
-    fireEvent.click(screen.getByTitle("New tag"));
+    fireEvent.click(screen.getByRole("button", { name: "New tag" }));
     fireEvent.change(screen.getByPlaceholderText("Tag name"), { target: { value: "travel" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
@@ -215,7 +215,7 @@ describe("Tags: create", () => {
     renderApp({ initialPath: "/tags", initialToken: "tok" });
     await screen.findByText("vacation");
 
-    fireEvent.click(screen.getByTitle("New tag"));
+    fireEvent.click(screen.getByRole("button", { name: "New tag" }));
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(await screen.findByText("Name is required")).toBeInTheDocument();

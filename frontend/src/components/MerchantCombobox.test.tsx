@@ -46,7 +46,7 @@ describe("MerchantCombobox", () => {
     await user.type(screen.getByPlaceholderText(/Search or create merchant/i), "New Vendor");
     expect(screen.getByText(/Create.*New Vendor/)).toBeInTheDocument();
 
-    fireEvent.mouseDown(screen.getByText(/Create.*New Vendor/));
+    fireEvent.click(screen.getByText(/Create.*New Vendor/));
     await waitFor(() => {
       expect(apiMock.post).toHaveBeenCalledWith("/merchants", { name: "New Vendor" });
       expect(onChange).toHaveBeenCalledWith("m-new");
@@ -57,7 +57,7 @@ describe("MerchantCombobox", () => {
     const onChange = vi.fn();
     renderWithClient(<MerchantCombobox value="" onChange={onChange} merchants={merchants} />);
     fireEvent.focus(screen.getByPlaceholderText(/Search or create merchant/i));
-    fireEvent.mouseDown(screen.getByText("Walmart"));
+    fireEvent.click(screen.getByText("Walmart"));
     expect(onChange).toHaveBeenCalledWith("m2");
   });
 

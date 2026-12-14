@@ -29,6 +29,22 @@ const COLUMNS = [
   { name: "Post Date", required: false, found: null },
 ];
 
+const PRESETS = [
+  { key: "schwab", label: "Schwab" },
+  { key: "fidelity", label: "Fidelity" },
+  { key: "robinhood", label: "Robinhood" },
+];
+
+function brokerPreview(preset: string, label: string, overrides: Partial<ImportPreview> = {}): ImportPreview {
+  return readyPreview({
+    format: "transactions", format_label: `${label} transactions export`, headers: [], columns: [],
+    invalid_row_count: 0, imports_as: null, problems: [],
+    sample: [ { row: 3, date: "2026-03-28", description: "VANGUARD TOTAL STOCK MARKET ETF", amount: 1160.38, type: "Sold" } ],
+    preset, detected_presets: [ preset ],
+    ...overrides,
+  });
+}
+
 function readyPreview(overrides: Partial<ImportPreview> = {}): ImportPreview {
   return {
     format: "spreadsheet", format_label: "Spreadsheet", ready: true,
@@ -36,6 +52,7 @@ function readyPreview(overrides: Partial<ImportPreview> = {}): ImportPreview {
     imports_as: "bank", columns: COLUMNS, suggestions: [],
     problems: [ { row: 4, message: "“soon” in Date isn't a date Fin reads (use 01/31/2026 or 2026-01-31)" } ],
     sample: [ { row: 2, date: "2026-01-15", description: "Coffee", amount: -4.5, type: "Sale" } ],
+    preset: null, detected_presets: [], presets: PRESETS,
     ...overrides,
   };
 }
@@ -47,6 +64,7 @@ const UNKNOWN_PREVIEW: ImportPreview = {
   suggestions: [ { from: "Payee", to: "Description" }, { from: "Amt", to: "Amount" } ],
   problems: [ { row: null, message: "Unrecognized file. Row 1 has When, Payee, Amt; a spreadsheet import needs Date, Description, Amount as well." } ],
   sample: [],
+  preset: null, detected_presets: [], presets: PRESETS,
 };
 
 const IMPORT_DONE = {
@@ -147,6 +165,41 @@ describe("CsvUploadModal", () => {
     expect(screen.getByRole("button", { name: /Download template/ })).toBeInTheDocument();
   });
 
+  it("shows the broker preset it detected, and reads the file again as another when overridden", async () => {
+    fetchMock.mockImplementation((url: string, init: RequestInit) => {
+      if (url === "/api/v1/imports/preview") {
+        const preset = (init.body as FormData).get("preset");
+        return jsonResponse(preset === "fidelity"
+          ? brokerPreview("fidelity", "Fidelity", { ready: false, detected_presets: [ "schwab" ],
+              sample: [], problems: [ { row: null, message: "No row has Fidelity's columns — is this the right broker?" } ] })
+          : brokerPreview("schwab", "Schwab"));
+      }
+      return jsonResponse({ ...IMPORT_DONE, kind: "transactions", preset: "schwab" }, { status: 201 });
+    });
+    render();
+    addFile(csvFile("history.csv"));
+
+    expect(await screen.findByText("Schwab transactions export · 3 rows")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show details for history.csv" }));
+    const picker = screen.getByRole("combobox", { name: "Broker export for history.csv" });
+    expect(within(picker).getByRole("option", { name: "Detect (Schwab)" })).toBeInTheDocument();
+    // A broker's signs are its own: no advice to flip them in a sheet.
+    expect(screen.queryByText(/flip them in the sheet/)).toBeNull();
+
+    fireEvent.change(picker, { target: { value: "fidelity" } });
+    expect(await screen.findByText(/No row has Fidelity's columns/)).toBeInTheDocument();
+    const lastPreview = fetchMock.mock.calls.filter(([ url ]) => url === "/api/v1/imports/preview").at(-1)!;
+    expect((lastPreview[1].body as FormData).get("preset")).toBe("fidelity");
+    expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Broker export for history.csv" }), { target: { value: "schwab" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Import 1 file" }));
+    await waitFor(() => {
+      const upload = fetchMock.mock.calls.find(([ url ]) => url === "/api/v1/imports");
+      expect((upload![1].body as FormData).get("preset")).toBe("schwab");
+    });
+  });
+
   it("explains an Excel workbook instead of ignoring it, and ignores other files", () => {
     render();
     fireEvent.change(screen.getByLabelText("Choose CSV files"), {
@@ -241,7 +294,7 @@ describe("CsvUploadModal", () => {
 
     it("can switch to uploading a CSV", async () => {
       render();
-      fireEvent.click(await screen.findByRole("tab", { name: "Upload CSV" }));
+      fireEvent.mouseDown(await screen.findByRole("tab", { name: "Upload CSV" }), { button: 0, ctrlKey: false });
       expect(screen.getByText(/Drop CSV files here/)).toBeInTheDocument();
     });
   });

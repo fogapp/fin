@@ -6,8 +6,8 @@ import {
   searchTransactions,
   sortGroupKey,
   sortTransactions,
+  toCondition,
 } from "./transactionTable";
-import type { ActiveFilter } from "@/components/FilterBar";
 import type { CashTransaction } from "@/api/types";
 
 function txn(overrides: Partial<CashTransaction> = {}): CashTransaction {
@@ -40,8 +40,7 @@ function txn(overrides: Partial<CashTransaction> = {}): CashTransaction {
   } as CashTransaction;
 }
 
-const f = (field: string, operator: string, value = ""): ActiveFilter =>
-  ({ field, operator, value }) as ActiveFilter;
+const f = (field: string, operator: string, value = "") => toCondition({ field, operator, value });
 
 describe("applyFilters", () => {
   it("returns everything when no filters are active", () => {
@@ -58,9 +57,27 @@ describe("applyFilters", () => {
     expect(applyFilters(rows, [f("merchant_id", "present")], true)).toEqual([withMerchant]);
   });
 
-  it("matches merchant_name contains case-insensitively", () => {
+  it("matches description contains case-insensitively", () => {
+    const rows = [txn({ description: "SAFEWAY #12" }), txn({ description: "COSTCO" }), txn({ description: null as never })];
+    expect(applyFilters(rows, [f("description", "contains", "safe")], true)).toEqual([rows[0]]);
+  });
+
+  it("matches merchant, category and account by id", () => {
+    const rows = [txn({ merchant_id: "mer-1", category_id: "cat-1", account_id: "acc-1" }), txn({ merchant_id: "mer-2", category_id: "cat-2", account_id: "acc-2" })];
+    expect(applyFilters(rows, [f("merchant_id", "equals", "mer-2")], true)).toEqual([rows[1]]);
+    expect(applyFilters(rows, [f("category_id", "equals", "cat-1")], true)).toEqual([rows[0]]);
+    expect(applyFilters(rows, [f("account_id", "equals", "acc-2")], true)).toEqual([rows[1]]);
+  });
+
+  it("still applies an older saved view's merchant_name filter", () => {
     const rows = [txn({ merchant_name: "Safeway" }), txn({ merchant_name: "Costco" })];
-    expect(applyFilters(rows, [f("merchant_name", "contains", "SAFE")], true)).toHaveLength(1);
+    expect(applyFilters(rows, [f("merchant_name", "contains", "SAFE")], true)).toEqual([rows[0]]);
+  });
+
+  it("matches source and type by value", () => {
+    const rows = [txn({ source: "bank", transaction_type: "Debit" }), txn({ source: "credit_card", transaction_type: "Sale" })];
+    expect(applyFilters(rows, [f("source", "equals", "credit_card")], true)).toEqual([rows[1]]);
+    expect(applyFilters(rows, [f("transaction_type", "equals", "Debit")], true)).toEqual([rows[0]]);
   });
 
   it("compares amounts on absolute value, so sign never flips the operator", () => {
@@ -87,10 +104,10 @@ describe("applyFilters", () => {
     // Safeway matches both filters; Costco matches only the amount one, so
     // AND keeps just Safeway while OR keeps both.
     const rows = [
-      txn({ merchant_name: "Safeway", amount: -100 }),
-      txn({ merchant_name: "Costco", amount: -100 }),
+      txn({ description: "SAFEWAY", amount: -100 }),
+      txn({ description: "COSTCO", amount: -100 }),
     ];
-    const filters = [f("merchant_name", "contains", "safe"), f("amount", "greater_than", "50")];
+    const filters = [f("description", "contains", "safe"), f("amount", "greater_than", "50")];
 
     expect(applyFilters(rows, filters, true)).toEqual([rows[0]]);
     expect(applyFilters(rows, filters, false)).toEqual(rows);

@@ -21,6 +21,14 @@ if (typeof Element !== "undefined" && !Element.prototype.scrollIntoView) {
   Element.prototype.scrollIntoView = function () {};
 }
 
+// Nor pointer capture, which sonner takes when a toast is pressed (to swipe
+// it away) — userEvent's clicks press it.
+if (typeof Element !== "undefined" && !Element.prototype.setPointerCapture) {
+  Element.prototype.setPointerCapture = function () {};
+  Element.prototype.releasePointerCapture = function () {};
+  Element.prototype.hasPointerCapture = function () { return false; };
+}
+
 // jsdom doesn't ship matchMedia; useIsMobile() etc. depend on it.
 if (typeof window !== "undefined" && !window.matchMedia) {
   window.matchMedia = (query: string) => ({
@@ -34,3 +42,12 @@ if (typeof window !== "undefined" && !window.matchMedia) {
     dispatchEvent: () => false,
   } as MediaQueryList);
 }
+
+// sonner (fog-ui's toaster) keeps its toasts in a module-level store and
+// replays the live ones to every new <Toaster />, so one test's toasts would
+// reach the next.
+import { afterEach } from "vitest";
+import { toast } from "sonner";
+afterEach(() => {
+  toast.dismiss();
+});

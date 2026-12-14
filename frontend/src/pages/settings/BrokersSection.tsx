@@ -115,7 +115,6 @@ function BrokerRow({ broker }: { broker: Broker }) {
               size="icon-sm"
               variant="ghost"
               onClick={() => { setEditing(false); setName(broker.name ?? ""); setError(""); }}
-              title="Cancel"
               aria-label="Cancel"
             >
               <X size={14} />
@@ -125,7 +124,6 @@ function BrokerRow({ broker }: { broker: Broker }) {
               variant="ghost"
               disabled={!name.trim() || rename.isPending}
               onClick={() => rename.mutate()}
-              title="Save"
               aria-label="Save"
             >
               <Check size={14} />
@@ -133,7 +131,7 @@ function BrokerRow({ broker }: { broker: Broker }) {
           </>
         ) : (
           <>
-            <Button size="icon-sm" variant="ghost" onClick={() => setEditing(true)} title="Rename" aria-label="Rename">
+            <Button size="icon-sm" variant="ghost" onClick={() => setEditing(true)} aria-label="Rename">
               <Pencil size={14} />
             </Button>
             <Button
@@ -145,7 +143,7 @@ function BrokerRow({ broker }: { broker: Broker }) {
                   remove.mutate();
                 }
               }}
-              title={broker.account_count > 0 ? "Has accounts — delete those first" : "Delete"}
+              tooltip="Delete"
               aria-label="Delete broker"
               className="text-destructive hover:bg-destructive/10 hover:text-destructive"
             >

@@ -79,7 +79,7 @@ RSpec.describe SyncSecurityNewsJob, type: :job do
       # Stub the Security scope to return sec1 before sec2 deterministically
       ordered_scope = [ sec1, sec2 ]
       allow(Security).to receive(:watched_by_anyone).and_return(
-        double(with_ticker: ordered_scope)
+        double(with_ticker: double(order: ordered_scope))
       )
 
       allow(SecurityNewsSyncer).to receive(:new).with(sec1).and_return(rate_limited_syncer)

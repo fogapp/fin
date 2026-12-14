@@ -23,15 +23,39 @@ multi-tenant scale.
 
 ## What Fin does
 
-Data comes in from three directions and lands in one ledger:
+Data comes in from three directions and lands in two ledgers, one for cash
+and one for investments:
 
-```
-Plaid (banks, cards, brokerages) ─┐
-CSV exports and spreadsheets     ─┼──▶ cash ledger ──▶ merchants / categories / tags ──▶ cashflow, budget, subscriptions
-Coinbase, Alchemy wallets        ─┘         │
-                                            └──▶ investment ledger ──▶ positions ──▶ portfolio, cost basis, net worth
-Tiingo / Alpha Vantage / CoinMarketCap ──▶ price store ─────────────────┘
-RentCast ──▶ property valuations ──────────────────────────────────────┘
+```mermaid
+flowchart LR
+  subgraph sources["Accounts"]
+    plaid["Plaid<br/>banks, cards, brokerages"]
+    csv["CSV exports<br/>and spreadsheets"]
+    crypto["Coinbase<br/>Alchemy wallets"]
+  end
+
+  subgraph market["Market data"]
+    quotes["Tiingo, Alpha Vantage<br/>CoinMarketCap, CoinGecko"]
+    rentcast["RentCast"]
+  end
+
+  cash[("Cash ledger")]
+  invest[("Investment ledger")]
+  prices[("Price store")]
+
+  plaid --> cash
+  plaid --> invest
+  csv --> cash
+  csv --> invest
+  crypto --> invest
+
+  cash --> classify["Merchants, categories, tags"]
+  classify --> cashflow["Cashflow, budget,<br/>subscriptions"]
+
+  invest --> positions["Positions"]
+  quotes --> prices --> positions
+  positions --> portfolio["Portfolio, cost basis,<br/>net worth"]
+  rentcast --> property["Property valuations"] --> portfolio
 ```
 
 Around that ledger:
@@ -80,8 +104,8 @@ Sitewide search is one keystroke away (Cmd/Ctrl+K).
   notifications push JSON events out.
 - **Backups.** A fog-backup/2 producer and restore-on-boot, so a fog-managed
   host can snapshot and rebuild the instance. The same artifact downloads
-  from Settings → Backup and restores into a fresh instance, at the same
-  address or a new one.
+  from Settings → Backup, optionally encrypted with a passphrase, and
+  restores into a fresh instance, at the same address or a new one.
 
 ## Stack
 
@@ -90,6 +114,26 @@ and Solid Cache in the same database, a React 19 + TypeScript + Vite +
 Tailwind v4 console. One Docker image runs the web process and the worker.
 In production it runs as an app on [fog](https://github.com/fogapp/fog), a
 self-hosting platform, and the same image runs anywhere with a Postgres 18.
+
+```mermaid
+flowchart LR
+  browser["Browser<br/>React 19, TypeScript,<br/>Vite, Tailwind v4"]
+  agents["Agents and scripts<br/>bearer API token"]
+
+  subgraph image["One Docker image"]
+    web["web<br/>Rails 8.1, Ruby 4.0<br/>JSON API, MCP, SPA"]
+    worker["worker<br/>Solid Queue jobs"]
+  end
+
+  db[("Postgres 18<br/>app data, Solid Queue,<br/>Solid Cache")]
+  ext["Plaid, market data,<br/>Coinbase, Alchemy, RentCast"]
+
+  browser -- "/api/v1" --> web
+  agents -- "/api/v1, /mcp" --> web
+  web --> db
+  worker --> db
+  worker -- "syncs" --> ext
+```
 
 ## Development at a glance
 

@@ -88,8 +88,7 @@ module FogEvents
     return nil if href.blank?
     return href if href.match?(%r{\Ahttps?://})
 
-    origin = ENV["FIN_WEBAUTHN_ORIGINS"].to_s.split(",").map(&:strip).find { |o| o.match?(%r{\Ahttps?://[^/]+\z}) }
-    origin ||= ENV["FIN_WEBAUTHN_RP_ID"].presence&.then { |host| "https://#{host}" }
+    origin = InstanceAddress.configured_origin
     return nil if origin.nil?
 
     "#{origin}#{href.start_with?('/') ? '' : '/'}#{href}"

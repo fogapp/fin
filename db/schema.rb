@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_010200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "citext"
   enable_extension "pg_catalog.plpgsql"
@@ -28,6 +28,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.datetime "updated_at", null: false
     t.index ["account_id", "recorded_at"], name: "index_account_balance_snapshots_on_account_id_and_recorded_at"
     t.index ["account_id", "source", "recorded_at"], name: "index_balance_snapshots_on_account_source_recorded_at"
+  end
+
+  create_table "account_group_memberships", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "household_id", null: false
+    t.uuid "account_group_id", null: false
+    t.uuid "account_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_group_id", "account_id"], name: "index_account_group_memberships_on_group_and_account", unique: true
+    t.index ["account_id"], name: "index_account_group_memberships_on_account_id"
+    t.index ["household_id"], name: "index_account_group_memberships_on_household_id"
+  end
+
+  create_table "account_groups", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "household_id", null: false
+    t.string "name", null: false
+    t.integer "position", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "household_id, lower((name)::text)", name: "index_account_groups_on_household_and_lower_name", unique: true
+    t.index ["household_id"], name: "index_account_groups_on_household_id"
   end
 
   create_table "accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -163,6 +184,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.index ["household_id", "network"], name: "index_alchemy_webhooks_on_household_id_and_network", unique: true
   end
 
+  create_table "allocation_targets", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "household_id", null: false
+    t.jsonb "targets", default: {}, null: false
+    t.decimal "drift_band_pct", precision: 6, scale: 2, default: "5.0", null: false
+    t.jsonb "alerted_classes", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["household_id"], name: "index_allocation_targets_on_household_id", unique: true
+  end
+
   create_table "alpha_vantage_configurations", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.text "api_key"
     t.datetime "created_at", null: false
@@ -172,6 +203,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
   end
 
   create_table "api_tokens", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "app"
     t.datetime "created_at", null: false
     t.datetime "expires_at"
     t.string "handoff_digest"
@@ -266,6 +298,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.uuid "loan_id"
     t.string "memo"
     t.uuid "merchant_id"
+    t.boolean "pending", default: false, null: false
     t.date "post_date"
     t.string "raw_category"
     t.string "source", null: false
@@ -276,10 +309,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.string "transaction_type"
     t.uuid "transfer_id"
     t.datetime "updated_at", null: false
+    t.string "origin", default: "manual", null: false
+    t.index ["account_id", "origin", "transaction_date"], name: "index_cash_transactions_on_account_origin_date"
     t.index ["account_id", "transaction_date"], name: "index_cash_transactions_on_account_and_date"
     t.index ["category_id", "transaction_date"], name: "index_cash_transactions_on_category_and_date"
     t.index ["description"], name: "index_cash_transactions_on_description_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["household_id", "transaction_date"], name: "index_cash_transactions_on_household_and_date"
+    t.index ["household_id", "updated_at", "id"], name: "index_cash_transactions_on_household_and_updated"
     t.index ["loan_id"], name: "index_cash_transactions_on_loan_id"
     t.index ["memo"], name: "index_cash_transactions_on_memo_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["merchant_id", "transaction_date"], name: "index_cash_transactions_on_merchant_and_date"
@@ -350,6 +386,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.integer "status", default: 0, null: false
     t.uuid "target_account_id"
     t.datetime "updated_at", null: false
+    t.string "preset"
+    t.text "notes"
     t.index ["created_at"], name: "index_csv_imports_on_created_at"
     t.index ["household_id"], name: "index_csv_imports_on_household_id"
     t.index ["kind"], name: "index_csv_imports_on_kind"
@@ -595,6 +633,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.uuid "transaction_type_id", null: false
     t.uuid "transfer_id"
     t.datetime "updated_at", null: false
+    t.string "origin", default: "manual", null: false
+    t.index ["account_id", "origin", "trade_date"], name: "index_investment_transactions_on_account_origin_date"
     t.index ["account_id"], name: "index_investment_transactions_on_account_id"
     t.index ["description"], name: "index_investment_transactions_on_description_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["household_id", "trade_date"], name: "index_investment_transactions_on_household_and_date"
@@ -784,7 +824,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.string "plaid_account_id", null: false
     t.uuid "plaid_item_id", null: false
     t.datetime "updated_at", null: false
-    t.index ["account_id"], name: "index_plaid_accounts_on_account_id"
+    t.index ["account_id"], name: "index_plaid_accounts_on_account_id", unique: true, where: "(account_id IS NOT NULL)"
     t.index ["household_id"], name: "index_plaid_accounts_on_household_id"
     t.index ["plaid_account_id"], name: "index_plaid_accounts_on_plaid_account_id", unique: true
     t.index ["plaid_item_id"], name: "index_plaid_accounts_on_plaid_item_id"
@@ -984,6 +1024,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.index ["household_id"], name: "index_rentcast_configurations_on_household_id", unique: true
   end
 
+  create_table "retirement_plans", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "household_id", null: false
+    t.decimal "annual_spending", precision: 14, scale: 2
+    t.decimal "annual_contribution", precision: 14, scale: 2
+    t.decimal "withdrawal_rate", precision: 5, scale: 2, default: "4.0", null: false
+    t.decimal "expected_real_return", precision: 5, scale: 2, default: "5.0", null: false
+    t.decimal "return_volatility", precision: 5, scale: 2, default: "15.0", null: false
+    t.integer "target_retirement_age", default: 65, null: false
+    t.jsonb "members", default: [], null: false
+    t.boolean "include_home_equity", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["household_id"], name: "index_retirement_plans_on_household_id", unique: true
+  end
+
   create_table "saved_reports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.text "config", null: false
     t.datetime "created_at", null: false
@@ -1000,6 +1055,31 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.string "name", null: false
     t.datetime "updated_at", null: false
     t.index ["household_id"], name: "index_saved_views_on_household_id"
+  end
+
+  create_table "savings_goal_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "household_id", null: false
+    t.uuid "savings_goal_id", null: false
+    t.uuid "account_id", null: false
+    t.string "allocation", default: "full", null: false
+    t.decimal "fixed_amount", precision: 14, scale: 2
+    t.decimal "share_percent", precision: 5, scale: 2
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_savings_goal_accounts_on_account_id"
+    t.index ["household_id"], name: "index_savings_goal_accounts_on_household_id"
+    t.index ["savings_goal_id", "account_id"], name: "index_savings_goal_accounts_on_savings_goal_id_and_account_id", unique: true
+  end
+
+  create_table "savings_goals", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "household_id", null: false
+    t.string "name", null: false
+    t.decimal "target_amount", precision: 14, scale: 2, null: false
+    t.date "target_date"
+    t.datetime "reached_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["household_id"], name: "index_savings_goals_on_household_id"
   end
 
   create_table "securities", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -1302,6 +1382,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.index ["household_id"], name: "index_tiingo_configurations_on_household_id", unique: true
   end
 
+  create_table "transaction_links", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "app", null: false
+    t.uuid "cash_transaction_id", null: false
+    t.datetime "created_at", null: false
+    t.uuid "created_by_id"
+    t.string "external_id"
+    t.uuid "household_id", null: false
+    t.string "kind"
+    t.string "label", null: false
+    t.string "source_app"
+    t.string "source_key"
+    t.datetime "updated_at", null: false
+    t.string "url", null: false
+    t.index ["cash_transaction_id"], name: "index_transaction_links_on_cash_transaction_id"
+    t.index ["created_by_id"], name: "index_transaction_links_on_created_by_id"
+    t.index ["household_id", "source_app", "source_key"], name: "index_transaction_links_on_household_source", unique: true, where: "(source_key IS NOT NULL)", nulls_not_distinct: true
+    t.index ["household_id"], name: "index_transaction_links_on_household_id"
+  end
+
   create_table "transaction_types", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "category"
     t.string "code"
@@ -1358,6 +1457,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
     t.citext "email", null: false
     t.string "name"
     t.datetime "updated_at", null: false
+    t.string "avatar_url"
     t.index ["email"], name: "index_users_on_email", unique: true
   end
 
@@ -1452,6 +1552,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
   end
 
   add_foreign_key "account_balance_snapshots", "accounts", on_delete: :cascade
+  add_foreign_key "account_group_memberships", "account_groups", on_delete: :cascade
+  add_foreign_key "account_group_memberships", "accounts", on_delete: :cascade
+  add_foreign_key "account_group_memberships", "households", on_delete: :cascade
+  add_foreign_key "account_groups", "households", on_delete: :cascade
   add_foreign_key "accounts", "brokers"
   add_foreign_key "accounts", "households", on_delete: :cascade
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
@@ -1463,6 +1567,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
   add_foreign_key "alchemy_wallets", "accounts", on_delete: :nullify
   add_foreign_key "alchemy_wallets", "households", on_delete: :cascade
   add_foreign_key "alchemy_webhooks", "households", on_delete: :cascade
+  add_foreign_key "allocation_targets", "households", on_delete: :cascade
   add_foreign_key "alpha_vantage_configurations", "households", on_delete: :cascade
   add_foreign_key "api_tokens", "households", on_delete: :cascade
   add_foreign_key "api_tokens", "users", on_delete: :cascade
@@ -1553,7 +1658,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
   add_foreign_key "recurring_series", "households", on_delete: :cascade
   add_foreign_key "recurring_series", "merchants", on_delete: :nullify
   add_foreign_key "rentcast_configurations", "households", on_delete: :cascade
+  add_foreign_key "retirement_plans", "households", on_delete: :cascade
   add_foreign_key "saved_views", "households", on_delete: :cascade
+  add_foreign_key "savings_goal_accounts", "accounts", on_delete: :cascade
+  add_foreign_key "savings_goal_accounts", "households", on_delete: :cascade
+  add_foreign_key "savings_goal_accounts", "savings_goals", on_delete: :cascade
+  add_foreign_key "savings_goals", "households", on_delete: :cascade
   add_foreign_key "security_conversions", "households"
   add_foreign_key "security_conversions", "securities", column: "from_security_id"
   add_foreign_key "security_conversions", "securities", column: "to_security_id"
@@ -1574,6 +1684,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_04_120000) do
   add_foreign_key "tax_checklist_items", "households", on_delete: :cascade
   add_foreign_key "tax_profiles", "households", on_delete: :cascade
   add_foreign_key "tiingo_configurations", "households", on_delete: :cascade
+  add_foreign_key "transaction_links", "cash_transactions", on_delete: :cascade
+  add_foreign_key "transaction_links", "households", on_delete: :cascade
+  add_foreign_key "transaction_links", "users", column: "created_by_id", on_delete: :nullify
   add_foreign_key "transfers", "accounts", column: "counterparty_account_id", on_delete: :nullify
   add_foreign_key "transfers", "households", on_delete: :cascade
   add_foreign_key "user_preferences", "users"

@@ -4,10 +4,11 @@ import {
   ComposedChart, Area, Line,
   XAxis, YAxis, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
-import { ChevronDown } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import { queries } from "@/api/queries";
 import type {
-  NetWorthAccountRow, NetWorthData, NetWorthEquityRow, NetWorthGroup,
+  NetWorthAccountGroupRow, NetWorthAccountRow, NetWorthData, NetWorthEquityRow, NetWorthGroup,
   NetWorthLoanRow, NetWorthPropertyRow,
 } from "@/api/types";
 import { usePageTimeframe } from "@/hooks/useTimeframeButtons";
@@ -18,12 +19,14 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/PageState";
 import { StatRibbon } from "@/components/StatRibbon";
 import {
-  ChartLabel, ChartCard, TimeframeSelector, TooltipShell, TooltipRow,
+  ChartLabel, ChartCard, LineChart, SegmentedToggle, TimeframeSelector, TooltipShell, TooltipRow,
   isoDate, useChartTheme, type ChartTheme,
 } from "@/components/charts";
 import { cn, formatCurrency, formatDate, formatPercent, moneyColor } from "@/lib/utils";
 import { categoryAxisProps, curveFor, valueAxisProps } from "@/components/charts/common";
-import { ProjectionCard } from "./networth/ProjectionCard";
+import { AccountGroupSelect } from "@/components/account-groups/AccountGroupSelect";
+import { useAccountGroupScope } from "@/hooks/useAccountGroupScope";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/fog-ui/fog/table";
 
 /** Fixed slot order — a group keeps its palette slot regardless of filters. */
 const GROUPS: { key: NetWorthGroup; label: string; slot: number; liability: boolean }[] = [
@@ -36,11 +39,24 @@ const GROUPS: { key: NetWorthGroup; label: string; slot: number; liability: bool
   { key: "loans",       label: "Loans",        slot: 6, liability: true },
 ];
 
+/**
+ * "Net" frames the axis on net worth's own range, so a swing reads as one;
+ * "Breakdown" stacks the groups from zero, where band height is the amount
+ * and the net line rides near the top.
+ */
+type ChartView = "net" | "breakdown";
+const VIEW_OPTIONS: { value: ChartView; label: string }[] = [
+  { value: "net",       label: "Net" },
+  { value: "breakdown", label: "Breakdown" },
+];
+
 export function NetWorth() {
   const theme = useChartTheme();
   const timeframe = usePageTimeframe("net_worth", "net-worth-timeframe");
+  const [groupId, setGroupId] = useAccountGroupScope();
+  const [view, setView] = useState<ChartView>("net");
   const { data, isLoading, error, isPlaceholderData, refetch } = useQuery({
-    ...queries.netWorth({ from: timeframe.from, to: timeframe.to }),
+    ...queries.netWorth({ from: timeframe.from, to: timeframe.to }, groupId),
     placeholderData: keepPreviousData,
   });
 
@@ -59,16 +75,28 @@ export function NetWorth() {
     (Date.parse(data.series[data.series.length - 1].date) - Date.parse(data.series[0].date)) / 86_400_000 > 400;
   const hasData = [data.accounts, data.loans, data.properties, data.equity]
     .some((rows) => (rows ?? []).length > 0);
+  const scopedGroup = groupId ? (data.account_groups ?? []).find((g) => g.id === groupId) : undefined;
 
   return (
     <div className="flex flex-col">
-      <PageHeader title="Net Worth" level={1} sticky />
+      <PageHeader
+        title="Net Worth"
+        level={1}
+        sticky
+        // Loans, property and equity comp that belong to no account have no
+        // group to be in, so a scoped view says it leaves them out.
+        subtitle={scopedGroup ? `${scopedGroup.name} only · loans, real estate and equity outside its accounts are left out` : undefined}
+      >
+        <AccountGroupSelect value={groupId} onChange={setGroupId} />
+      </PageHeader>
 
       {!hasData ? (
         <EmptyState
           className="flex-1 py-16"
-          title="No balance history yet"
-          description="Net worth is built from account balances, investment positions, and loans. Connect accounts via Plaid or import a CSV, and history will accumulate from nightly balance snapshots."
+          title={groupId ? "Nothing in this group yet" : "No balance history yet"}
+          description={groupId
+            ? "Add accounts to the group on the Accounts page, or pick All accounts."
+            : "Net worth is built from account balances, investment positions, and loans. Connect accounts via Plaid or import a CSV, and history will accumulate from nightly balance snapshots."}
         />
       ) : (
         <>
@@ -90,9 +118,27 @@ export function NetWorth() {
             <ChartCard
               title="Net Worth Over Time"
               control={(
-                <TimeframeSelector value={timeframe.preset} onChange={timeframe.setPreset} timeframe={timeframe} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <SegmentedToggle label="Net worth chart" options={VIEW_OPTIONS} value={view} onChange={setView} />
+                  <TimeframeSelector value={timeframe.preset} onChange={timeframe.setPreset} timeframe={timeframe} />
+                </div>
               )}
             >
+              {view === "net" ? (
+                // The shared primitive, so the net line looks like every other
+                // level chart (Portfolio Value, the dashboard widgets).
+                <LineChart
+                  data={data.series}
+                  series={[{ key: "net", label: "Net worth" }]}
+                  xKey="date"
+                  height={300}
+                  area
+                  yDomain="fit"
+                  xTickFormat={(v) => longSeries ? v.slice(0, 7) : v.slice(5)}
+                  valueFormat={(v) => formatCurrency(v)}
+                />
+              ) : (
+                <>
                   <ResponsiveContainer width="100%" height={300}>
                     <ComposedChart data={data.series} stackOffset="sign">
                       <XAxis
@@ -130,9 +176,25 @@ export function NetWorth() {
                       Net
                     </span>
                   </div>
+                </>
+              )}
             </ChartCard>
 
-            <ProjectionCard />
+            {/* Where this is heading lives in Planning, on one set of saved
+                assumptions — not a second projection here. */}
+            {!groupId && (
+              <Link
+                to="/planning#section=retirement"
+                className="inline-flex items-center gap-1 rounded text-xs text-muted-foreground hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                See where this is heading in Planning
+                <ArrowRight size={13} className="shrink-0" />
+              </Link>
+            )}
+
+            {!groupId && (data.account_groups ?? []).length > 0 && (
+              <GroupBreakdown data={data} onSelect={setGroupId} />
+            )}
 
             <BalanceSheet data={data} />
           </div>
@@ -294,17 +356,17 @@ function BalanceSheet({ data }: { data: NetWorthData }) {
     <div>
       <ChartLabel>Balance Sheet</ChartLabel>
       <Card>
-        <CardContent className="overflow-x-auto p-0">
-          <table className="w-full min-w-[640px] text-sm">
-            <thead>
-              <tr className="border-b text-xs text-muted-foreground">
-                <th className="px-4 py-2 text-left font-medium">Account</th>
-                <th className="hidden px-4 py-2 text-right font-medium sm:table-cell">Share</th>
-                <th className="hidden px-4 py-2 text-right font-medium md:table-cell">{sheetHeaders(data).start}</th>
-                <th className="px-4 py-2 text-right font-medium">Change</th>
-                <th className="px-4 py-2 text-right font-medium">{sheetHeaders(data).end}</th>
-              </tr>
-            </thead>
+        <CardContent className="@container p-0">
+          <Table aria-label="Balance sheet">
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead scope="col">Account</TableHead>
+                <TableHead scope="col" className={cn(SHARE_COL, "text-right")}>Share</TableHead>
+                <TableHead scope="col" className={cn(START_COL, "text-right")}>{sheetHeaders(data).start}</TableHead>
+                <TableHead scope="col" className="text-right">Change</TableHead>
+                <TableHead scope="col" className="text-right">{sheetHeaders(data).end}</TableHead>
+              </TableRow>
+            </TableHeader>
 
             <SheetSection
               heading="Assets"
@@ -328,24 +390,31 @@ function BalanceSheet({ data }: { data: NetWorthData }) {
               />
             )}
 
-            <tbody className="border-t-2">
-              <tr className="bg-muted/40">
-                <td className="px-4 py-3 font-semibold" colSpan={2}>Net worth</td>
-                <td className="hidden px-4 py-3 text-right tabular-nums text-muted-foreground md:table-cell">
+            <TableFooter className="border-t-2">
+              <TableRow hover={false} className="bg-muted/40">
+                <TableCell className="py-3 font-semibold">Net worth</TableCell>
+                <TableCell className={SHARE_COL} />
+                <TableCell className={cn(START_COL, "py-3 text-right tabular-nums text-muted-foreground")}>
                   {formatCurrency(netStart)}
-                </td>
+                </TableCell>
                 <ChangeCell value={netValue} start={netStart} partial={netPartial} className="py-3 font-medium" />
-                <td className="px-4 py-3 text-right text-base font-semibold tabular-nums">
+                <TableCell className="py-3 text-right text-base font-semibold tabular-nums">
                   {formatCurrency(netValue)}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+                </TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
         </CardContent>
       </Card>
     </div>
   );
 }
+
+// The share and start columns drop out where the card is narrow (its own
+// width, not the window's). Every row, totals included, has a cell in each
+// column, so the figures stay under their headers when they do.
+const SHARE_COL = "hidden @xl:table-cell";
+const START_COL = "hidden @2xl:table-cell";
 
 function SheetSection({ heading, groups, denominator, theme, total, expanded, onToggle }: {
   heading: string;
@@ -361,12 +430,12 @@ function SheetSection({ heading, groups, denominator, theme, total, expanded, on
   const liability = groups[0]?.liability ?? false;
 
   return (
-    <tbody className="border-t">
-      <tr>
-        <td colSpan={5} className="bg-muted/30 px-4 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+    <TableBody className="border-t">
+      <TableRow hover={false}>
+        <TableHead scope="rowgroup" colSpan={5} className="h-auto bg-muted/30 py-1.5 text-xs font-semibold uppercase tracking-wide">
           {heading}
-        </td>
-      </tr>
+        </TableHead>
+      </TableRow>
 
       {groups.map((group) => {
         const single = group.rows.length === 1;
@@ -374,8 +443,8 @@ function SheetSection({ heading, groups, denominator, theme, total, expanded, on
 
         return (
         <Fragment key={group.key}>
-          <tr className="border-t">
-            <td className="px-4 py-2 font-medium">
+          <TableRow hover={false}>
+            <TableCell className="py-2 font-medium">
               <span className="flex items-center gap-2">
                 <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: theme.series[group.slot] }} />
                 {single ? (
@@ -400,47 +469,48 @@ function SheetSection({ heading, groups, denominator, theme, total, expanded, on
                   {[group.rows[0].name, group.rows[0].detail].filter(Boolean).join(" · ")}
                 </span>
               )}
-            </td>
-            <td className="hidden px-4 py-2 text-right tabular-nums text-muted-foreground sm:table-cell">
+            </TableCell>
+            <TableCell className={cn(SHARE_COL, "py-2 text-right tabular-nums text-muted-foreground")}>
               {denominator === 0 ? "—" : `${((group.value / denominator) * 100).toFixed(1)}%`}
-            </td>
-            <td className="hidden px-4 py-2 text-right tabular-nums text-muted-foreground md:table-cell">
+            </TableCell>
+            <TableCell className={cn(START_COL, "py-2 text-right tabular-nums text-muted-foreground")}>
               {formatCurrency(group.start)}
-            </td>
+            </TableCell>
             <ChangeCell value={group.value} start={group.start} partial={group.partial}
                         liability={liability} className="font-medium" />
-            <td className="px-4 py-2 text-right font-semibold tabular-nums">{formatCurrency(group.value)}</td>
-          </tr>
+            <TableCell className="py-2 text-right font-semibold tabular-nums">{formatCurrency(group.value)}</TableCell>
+          </TableRow>
 
           {/* A group with one line is that line — don't repeat it underneath. */}
           {!single && open && group.rows.map((row) => (
-            <tr key={row.id} className="text-muted-foreground">
-              <td className="py-1.5 pl-10 pr-4">
+            <TableRow key={row.id} className="border-0 text-muted-foreground">
+              <TableCell className="py-1.5 pl-10">
                 <p className="leading-tight text-foreground">{row.name}</p>
                 {row.detail && <p className="text-xs">{row.detail}</p>}
-              </td>
-              <td className="hidden px-4 py-1.5 text-right text-xs tabular-nums sm:table-cell">
+              </TableCell>
+              <TableCell className={cn(SHARE_COL, "py-1.5 text-right text-xs tabular-nums")}>
                 {denominator === 0 ? "—" : `${((row.value / denominator) * 100).toFixed(1)}%`}
-              </td>
-              <td className="hidden px-4 py-1.5 text-right tabular-nums md:table-cell">{formatCurrency(row.start)}</td>
+              </TableCell>
+              <TableCell className={cn(START_COL, "py-1.5 text-right tabular-nums")}>{formatCurrency(row.start)}</TableCell>
               <ChangeCell value={row.value} start={row.start} liability={liability} className="py-1.5" />
-              <td className="px-4 py-1.5 text-right tabular-nums text-foreground">{formatCurrency(row.value)}</td>
-            </tr>
+              <TableCell className="py-1.5 text-right tabular-nums text-foreground">{formatCurrency(row.value)}</TableCell>
+            </TableRow>
           ))}
         </Fragment>
         );
       })}
 
-      <tr className="border-t bg-muted/20">
-        <td className="px-4 py-2 font-medium" colSpan={2}>{total.label}</td>
-        <td className="hidden px-4 py-2 text-right tabular-nums text-muted-foreground md:table-cell">
+      <TableRow hover={false} className="bg-muted/20">
+        <TableCell className="py-2 font-medium">{total.label}</TableCell>
+        <TableCell className={SHARE_COL} />
+        <TableCell className={cn(START_COL, "py-2 text-right tabular-nums text-muted-foreground")}>
           {formatCurrency(total.start)}
-        </td>
+        </TableCell>
         <ChangeCell value={total.value} start={total.start} partial={total.partial}
                     liability={liability} className="font-medium" />
-        <td className="px-4 py-2 text-right font-semibold tabular-nums">{formatCurrency(total.value)}</td>
-      </tr>
-    </tbody>
+        <TableCell className="py-2 text-right font-semibold tabular-nums">{formatCurrency(total.value)}</TableCell>
+      </TableRow>
+    </TableBody>
   );
 }
 
@@ -464,12 +534,64 @@ function ChangeCell({ value, start, liability = false, partial = false, classNam
   const tint = change === 0 ? "" : moneyColor(liability ? -change : change);
 
   return (
-    <td className={cn("px-4 py-2 text-right tabular-nums", tint, className)}>
+    <TableCell className={cn("py-2 text-right tabular-nums", tint, className)}>
       {change === 0 ? "—" : `${change > 0 ? "+" : ""}${formatCurrency(change)}`}
       {change !== 0 && pct != null && (
         <span className="block text-xs opacity-80">{formatPercent(pct)}</span>
       )}
-    </td>
+    </TableCell>
+  );
+}
+
+// ── Account groups ────────────────────────────────────────────────────────────
+// One line per account group, in the household's order: the signed sum of its
+// accounts (credit and loan accounts subtract). Groups may share accounts, so
+// the lines needn't add up to net worth — there is deliberately no total row.
+
+function GroupBreakdown({ data, onSelect }: { data: NetWorthData; onSelect: (id: string) => void }) {
+  const rows: NetWorthAccountGroupRow[] = data.account_groups ?? [];
+
+  return (
+    <div>
+      <ChartLabel>By Account Group</ChartLabel>
+      <Card>
+        <CardContent className="@container p-0">
+          <Table aria-label="Net worth by account group">
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead scope="col">Group</TableHead>
+                <TableHead scope="col" className={cn(START_COL, "text-right")}>{sheetHeaders(data).start}</TableHead>
+                <TableHead scope="col" className="text-right">Change</TableHead>
+                <TableHead scope="col" className="text-right">{sheetHeaders(data).end}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.id} hover={false}>
+                  <TableCell className="py-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelect(row.id)}
+                      className="rounded font-medium hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      {row.name}
+                    </button>
+                    <span className="block text-xs text-muted-foreground">
+                      {row.account_ids.length} {row.account_ids.length === 1 ? "account" : "accounts"}
+                    </span>
+                  </TableCell>
+                  <TableCell className={cn(START_COL, "py-2 text-right tabular-nums text-muted-foreground")}>
+                    {formatCurrency(row.start_value)}
+                  </TableCell>
+                  <ChangeCell value={row.value} start={row.start_value} partial={row.partial} />
+                  <TableCell className="py-2 text-right font-semibold tabular-nums">{formatCurrency(row.value)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

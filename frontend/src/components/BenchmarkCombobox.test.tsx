@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BenchmarkCombobox } from "./BenchmarkCombobox";
 
@@ -38,9 +38,9 @@ describe("BenchmarkCombobox", () => {
     );
     await userEvent.setup().click(screen.getByPlaceholderText("Compare…"));
     // SPY is already selected so it shouldn't appear in the dropdown
-    expect(screen.getByRole("button", { name: /QQQ.*NASDAQ-100/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /VTI.*Vanguard/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^SPY.*S&P/ })).toBeNull();
+    expect(screen.getByRole("option", { name: /QQQ.*NASDAQ-100/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /VTI.*Vanguard/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /^SPY.*S&P/ })).toBeNull();
   });
 
   it("filters by symbol substring (case-insensitive)", async () => {
@@ -55,8 +55,8 @@ describe("BenchmarkCombobox", () => {
     );
     const input = screen.getByPlaceholderText("Compare…");
     await userEvent.setup().type(input, "qq");
-    expect(screen.queryByRole("button", { name: /SPY/ })).toBeNull();
-    expect(screen.getByRole("button", { name: /QQQ/ })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /SPY/ })).toBeNull();
+    expect(screen.getByRole("option", { name: /QQQ/ })).toBeInTheDocument();
   });
 
   it("offers an 'add ticker' custom option for an unknown symbol", async () => {
@@ -86,7 +86,7 @@ describe("BenchmarkCombobox", () => {
     );
     const user = userEvent.setup();
     await user.click(screen.getByPlaceholderText("Compare…"));
-    await user.click(screen.getByRole("button", { name: /QQQ/ }));
+    await user.click(screen.getByRole("option", { name: /QQQ/ }));
     expect(onAdd).toHaveBeenCalledWith("QQQ");
   });
 
@@ -105,7 +105,7 @@ describe("BenchmarkCombobox", () => {
     const input = screen.getByPlaceholderText("Compare…");
     await user.click(input);
     await user.type(input, "QQ");
-    fireEvent.keyDown(window, { key: "Enter" });
+    await user.keyboard("{Enter}");
     expect(onAdd).toHaveBeenCalledWith("QQQ");
   });
 

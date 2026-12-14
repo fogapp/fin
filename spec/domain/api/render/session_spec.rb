@@ -14,18 +14,26 @@ RSpec.describe Api::Render::Session do
 
       expect(json).to eq({
         token: "tok_123",
-        user: { id: user.id, email: "pat@example.com", name: "Pat" },
+        user: { id: user.id, email: "pat@example.com", name: "Pat", avatar_url: nil },
         household: { id: household.id, name: "Home", role: "admin" }
       }.to_json)
     end
   end
 
+  it "carries fog's address for the person's picture" do
+    user.update!(avatar_url: "https://fog.home.test/avatar/k3y?v=2")
+    block = described_class.new.serialize(user: user, household: household, token: token, role: nil)[:user]
+
+    expect(block[:avatar_url]).to eq("https://fog.home.test/avatar/k3y?v=2")
+  end
+
   describe "#me" do
     it "drops the token and adds the household settings" do
+      Identity.create!(user: user, issuer: "https://fog.home.test", subject: "person:H/PAT")
       json = described_class.new.me(user: user, household: household, role: nil).to_json
 
       expect(json).to eq({
-        user: { id: user.id, email: "pat@example.com", name: "Pat" },
+        user: { id: user.id, email: "pat@example.com", name: "Pat", avatar_url: nil, identities: [ { issuer: "https://fog.home.test", subject: "person:H/PAT" } ] },
         household: {
           id: household.id, name: "Home", role: nil,
           workflow_log_level: household.workflow_log_level,

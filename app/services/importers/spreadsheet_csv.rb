@@ -28,15 +28,20 @@ module Importers
       problems = SpreadsheetFormat.row_problems(values)
       raise ArgumentError, "#{values['Date'].presence || 'undated'} #{values['Description'].to_s.strip}: #{problems.join('; ')}".strip if problems.any?
 
-      hash = dedup_row_hash(row, scope: account.id)
-      if already_imported?(CashTransaction, hash, row)
-        result.skipped += 1
-        return
-      end
-
-      source      = T.must(@cash_source)
+      hash        = dedup_row_hash(row, scope: account.id)
       description = values["Description"].to_s.strip
       amount      = T.must(SpreadsheetFormat.amount(values).first)
+      date        = SpreadsheetFormat.parse_date(values["Date"])
+      held        = ledger_holds?([ account.id, date, amount, wording(description) ]) { cash_rows_like(account, date, amount, description) }
+
+      return skip!(result, ALREADY_IMPORTED) if already_imported?(CashTransaction, hash, row)
+      posted = SpreadsheetFormat.parse_date(values["Post Date"]) || date
+      if (covered = connection_covers?(CashTransaction, CASH_COVERAGE_DATE, account, posted))
+        return skip!(result, covered)
+      end
+      return skip!(result, ALREADY_HELD) if held
+
+      source      = T.must(@cash_source)
       type        = transaction_type(values["Type"]) || SpreadsheetFormat.inferred_type(amount, description, source)
       payment     = type == CashTransaction::TransactionType::Payment.serialize
       # Payment legs skip merchant-rule categorization (see CreditCardCsv).
@@ -45,7 +50,7 @@ module Importers
 
       CashTransaction.create!(
         source:           source,
-        transaction_date: SpreadsheetFormat.parse_date(values["Date"]),
+        transaction_date: date,
         post_date:        SpreadsheetFormat.parse_date(values["Post Date"]),
         description:      description,
         raw_category:     raw_category,
@@ -56,7 +61,8 @@ module Importers
         account:          account,
         merchant:         match&.merchant,
         category:         match&.category || (payment || raw_category.nil? ? nil : Category.find_by("LOWER(name) = ?", raw_category.downcase)),
-        source_row_hash:  hash
+        source_row_hash:  hash,
+        origin:           LedgerOrigin::FILE
       )
 
       result.imported += 1

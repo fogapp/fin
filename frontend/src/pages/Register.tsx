@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Fingerprint, ChevronLeft, ArchiveRestore } from "lucide-react";
-import { registerPasskey, fetchInvitePreview, fogSigninUrl, type InvitePreview, type SetupStatus } from "@/api/auth";
+import { registerPasskey, fetchInvitePreview, type InvitePreview, type SetupStatus } from "@/api/auth";
+import { fogSigninUrl, loginPath, readReturnTo } from "@/fog-ui/fog/return-to";
 import { FinMark } from "@/components/FinMark";
 import { api } from "@/api/client";
 
@@ -50,7 +51,18 @@ export function Register({ onLogin }: Props) {
   const [confirmIdentity, setConfirmIdentity] = useState(false);
   const [needsIdentityConfirm, setNeedsIdentityConfirm] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  // A backup downloaded with a passphrase (Settings → Backup) starts with
+  // the envelope's magic bytes; seeing them, the door asks for the
+  // passphrase up front instead of after a failed upload.
+  const [needsPassphrase, setNeedsPassphrase] = useState(false);
+  const [passphrase, setPassphrase] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+
+  async function handleFileChange() {
+    const file = fileRef.current?.files?.[0];
+    setError("");
+    setNeedsPassphrase(file ? await isEncryptedBackup(file) : false);
+  }
 
   // Once Fin signs everyone in with fog, its own registration is closed:
   // fog's first sign-in is the setup, and fog adds everyone after.
@@ -72,7 +84,7 @@ export function Register({ onLogin }: Props) {
     const timer = setInterval(async () => {
       try {
         const status = await api.get<SetupStatus>("/setup");
-        if (!status.setup_required) window.location.replace("/login");
+        if (!status.setup_required) window.location.replace(loginPath(readReturnTo()));
       } catch {
         // Still restarting/restoring — keep waiting.
       }
@@ -92,6 +104,7 @@ export function Register({ onLogin }: Props) {
       const form = new FormData();
       form.append("artifact", file);
       if (confirmIdentity) form.append("confirm_identity", "true");
+      if (needsPassphrase && passphrase) form.append("passphrase", passphrase);
       await api.upload("/setup/restore", form);
       setRestarting(true);
     } catch (e) {
@@ -101,6 +114,11 @@ export function Register({ onLogin }: Props) {
       if (message.includes("confirm_identity")) {
         setNeedsIdentityConfirm(true);
         setError("This backup was made at a different address. Confirm below to restore it here.");
+      } else if (message.includes("passphrase")) {
+        // The server's word on encryption (no passphrase, or a wrong one)
+        // wins over the file sniff.
+        setNeedsPassphrase(true);
+        setError(message);
       } else {
         setError(message);
       }
@@ -119,7 +137,7 @@ export function Register({ onLogin }: Props) {
         inviteCode: inviteCode || undefined,
       });
       onLogin(session.token);
-      navigate("/", { replace: true });
+      navigate(readReturnTo(), { replace: true });
     } catch (e) {
       setError((e as Error).message || "Registration failed");
     } finally {
@@ -237,9 +255,26 @@ export function Register({ onLogin }: Props) {
                 <input
                   ref={fileRef}
                   type="file"
-                  accept=".tar,application/x-tar"
+                  accept=".tar,.enc,application/x-tar,application/octet-stream"
+                  onChange={handleFileChange}
+                  aria-label="Backup file"
                   className="block w-full text-xs text-muted-foreground file:mr-3 file:rounded-md file:border file:bg-muted file:px-3 file:py-1.5 file:text-xs"
                 />
+                {needsPassphrase && (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="restore-passphrase">Backup passphrase</Label>
+                    <Input
+                      id="restore-passphrase"
+                      type="password"
+                      autoComplete="off"
+                      value={passphrase}
+                      onChange={(e) => setPassphrase(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      This backup is encrypted. Enter the passphrase it was downloaded with.
+                    </p>
+                  </div>
+                )}
                 {needsIdentityConfirm && (
                   <label className="flex items-start gap-2 text-xs text-muted-foreground">
                     <input
@@ -256,8 +291,13 @@ export function Register({ onLogin }: Props) {
                     </span>
                   </label>
                 )}
-                <Button variant="outline" className="w-full" onClick={handleRestore} disabled={busy}>
-                  {busy ? "Uploading…" : "Restore from backup"}
+                <Button
+                  variant="outline"
+                  className="w-full"
+                  onClick={handleRestore}
+                  disabled={busy || (needsPassphrase && !passphrase)}
+                >
+                  {busy ? (needsPassphrase ? "Uploading and decrypting…" : "Uploading…") : "Restore from backup"}
                 </Button>
               </div>
             )}
@@ -270,4 +310,16 @@ export function Register({ onLogin }: Props) {
       </div>
     </div>
   );
+}
+
+/** The first bytes of a passphrase-encrypted backup (FogBackup::Envelope). */
+const ENCRYPTED_BACKUP_MAGIC = "FINBKENC";
+
+async function isEncryptedBackup(file: Blob): Promise<boolean> {
+  try {
+    const head = new Uint8Array(await file.slice(0, ENCRYPTED_BACKUP_MAGIC.length).arrayBuffer());
+    return String.fromCharCode(...head) === ENCRYPTED_BACKUP_MAGIC;
+  } catch {
+    return false; // can't tell: the server says so if it is
+  }
 }

@@ -41,7 +41,7 @@ describe("TimeZoneCard", () => {
   it("lets an admin search by Rails name and pick a zone", async () => {
     apiMock.patch.mockResolvedValue({ ...SETTINGS, time_zone: "America/New_York" } as never);
     renderWithClient(<TimeZoneCard isAdmin />);
-    const input = await screen.findByRole("textbox", { name: "Time zone" });
+    const input = await screen.findByRole("combobox", { name: "Time zone" });
 
     const user = userEvent.setup();
     await user.clear(input);
@@ -58,7 +58,7 @@ describe("TimeZoneCard", () => {
   it("is read-only for a non-admin", async () => {
     renderWithClient(<TimeZoneCard isAdmin={false} />);
     expect(await screen.findByText("America/Los Angeles")).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: "Time zone" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Time zone" })).toBeNull();
     expect(screen.getByText(/Only a household admin can change it/)).toBeInTheDocument();
   });
 });

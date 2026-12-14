@@ -1,3 +1,5 @@
+import type { ConditionField } from "@/fog-ui/fog/table-engine";
+
 // ── Public types ─────────────────────────────────────────────────────────────
 
 export interface HoldingRow {
@@ -71,20 +73,22 @@ export type SortField = HoldingColumn;
 export type SortDir = "asc" | "desc";
 export type GroupBy = "none" | "asset_class";
 
-export type FilterField = "market_value" | "unrealized_gl" | "unrealized_gl_pct" | "quantity" | "asset_class";
-export type FilterOperator = "gt" | "lt" | "equals" | "blank" | "present";
+export const ALL_HOLDING_COLUMNS: HoldingColumn[] = [
+  "ticker", "quantity", "price", "market_value", "cost_basis",
+  "unrealized_gl", "unrealized_gl_pct", "est_annual_income", "dividend_yield", "asset_class",
+];
 
-export interface ActiveFilter {
-  id: number;
-  field: FilterField;
-  operator: FilterOperator;
-  value: string;
+/**
+ * What the holdings table filters on: the figures ("is empty" is a missing
+ * one) and the asset class, a choice of the classes the rows hold.
+ */
+export function holdingFields(holdings: readonly HoldingRow[]): ConditionField<HoldingRow>[] {
+  const classes = [...new Set(holdings.map((h) => h.asset_class).filter((c): c is string => Boolean(c)))].sort();
+  return [
+    { key: "market_value", label: "Market Value", kind: "number", value: (h) => h.market_value },
+    { key: "unrealized_gl", label: "Unrealized G/L", kind: "number", value: (h) => h.unrealized_gl },
+    { key: "unrealized_gl_pct", label: "G/L %", kind: "number", value: (h) => h.unrealized_gl_pct },
+    { key: "quantity", label: "Quantity", kind: "number", value: (h) => h.quantity },
+    { key: "asset_class", label: "Asset Class", kind: "choice", value: (h) => h.asset_class ?? "", options: classes.map((c) => ({ value: c, label: c })) },
+  ];
 }
-
-export const FILTER_FIELD_LABELS: Record<FilterField, string> = {
-  market_value:      "Market Value",
-  unrealized_gl:     "Unrealized G/L",
-  unrealized_gl_pct: "G/L %",
-  quantity:          "Quantity",
-  asset_class:       "Asset Class",
-};

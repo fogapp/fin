@@ -1,5 +1,6 @@
 import { AlertCircle, ArrowRight, CheckCircle, Circle, XCircle } from "lucide-react";
 import type { ImportPreview } from "@/api/types";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/fog-ui/fog/table";
 import { cn, formatCurrency, formatDate, moneyColor } from "@/lib/utils";
 
 /** What the server found when it read a file or sheet without importing it:
@@ -65,35 +66,36 @@ export function ImportPreviewPanel({ preview }: { preview: ImportPreview }) {
       {preview.sample.length > 0 && (
         <div>
           <p className="mb-1 text-xs font-medium text-muted-foreground">How the first rows will import</p>
-          <div className="overflow-x-auto rounded-lg border">
-            <table className="w-full text-xs">
-              <thead className="bg-muted/40 text-left text-muted-foreground">
-                <tr>
-                  <th className="px-2 py-1.5 font-medium">Row</th>
-                  <th className="px-2 py-1.5 font-medium">Date</th>
-                  <th className="px-2 py-1.5 font-medium">Description</th>
-                  <th className="px-2 py-1.5 font-medium">Type</th>
-                  <th className="px-2 py-1.5 text-right font-medium">Amount</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.sample.map((r) => (
-                  <tr key={r.row} className="border-t">
-                    <td className="px-2 py-1.5 tabular-nums text-muted-foreground">{r.row}</td>
-                    <td className="whitespace-nowrap px-2 py-1.5">{formatDate(r.date)}</td>
-                    <td className="max-w-48 truncate px-2 py-1.5">{r.description}</td>
-                    <td className="px-2 py-1.5 text-muted-foreground">{r.type}</td>
-                    <td className={cn("whitespace-nowrap px-2 py-1.5 text-right tabular-nums", moneyColor(r.amount))}>
-                      {formatCurrency(r.amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="mt-1 text-caption text-muted-foreground">
-            Money out should be negative. If the signs look backwards, flip them in the sheet before importing.
-          </p>
+          <Table density="compact" inset={false} containerClassName="rounded-lg border" aria-label="How the first rows will import">
+            <TableHeader className="bg-muted/40">
+              <TableRow hover={false}>
+                <TableHead scope="col">Row</TableHead>
+                <TableHead scope="col">Date</TableHead>
+                <TableHead scope="col">Description</TableHead>
+                <TableHead scope="col">Type</TableHead>
+                <TableHead scope="col" className="text-right">Amount</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {preview.sample.map((r) => (
+                <TableRow key={r.row} hover={false}>
+                  <TableCell className="tabular-nums text-muted-foreground">{r.row}</TableCell>
+                  <TableCell className="whitespace-nowrap">{formatDate(r.date)}</TableCell>
+                  <TableCell className="max-w-48 truncate whitespace-nowrap">{r.description}</TableCell>
+                  <TableCell className="text-muted-foreground">{r.type}</TableCell>
+                  <TableCell className={cn("whitespace-nowrap text-right tabular-nums", moneyColor(r.amount))}>
+                    {formatCurrency(r.amount)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+          {/* A broker export's signs are the broker's own; only a sheet can be fixed by hand. */}
+          {preview.preset == null && (
+            <p className="mt-1 text-caption text-muted-foreground">
+              Money out should be negative. If the signs look backwards, flip them in the sheet before importing.
+            </p>
+          )}
         </div>
       )}
     </div>

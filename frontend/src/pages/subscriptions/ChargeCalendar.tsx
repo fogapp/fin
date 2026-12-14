@@ -9,6 +9,7 @@ import { currentMonth, shiftMonth, daysInMonth } from "@/pages/budget/budgetMont
 import { monthLabel } from "@/lib/monthLabel";
 import { occurrenceDotClass, statusLabel } from "./occurrenceStatus";
 import type { SubscriptionsCalendarOccurrence } from "@/api/types";
+import { Hint } from "@/fog-ui/fog/hint";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -50,22 +51,26 @@ export function ChargeCalendar({ onSelectSeries }: { onSelectSeries: (id: string
       <div className="flex items-center justify-between border-b px-4 py-2">
         <p className="text-sm font-medium">{monthLabel(month)}</p>
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            aria-label="Previous month"
-            onClick={() => setMonth(shiftMonth(month, -1))}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <ChevronLeft size={14} />
-          </button>
-          <button
-            type="button"
-            aria-label="Next month"
-            onClick={() => setMonth(shiftMonth(month, 1))}
-            className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-          >
-            <ChevronRight size={14} />
-          </button>
+          <Hint text="Previous month">
+            <button
+              type="button"
+              aria-label="Previous month"
+              onClick={() => setMonth(shiftMonth(month, -1))}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <ChevronLeft size={14} />
+            </button>
+          </Hint>
+          <Hint text="Next month">
+            <button
+              type="button"
+              aria-label="Next month"
+              onClick={() => setMonth(shiftMonth(month, 1))}
+              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </Hint>
         </div>
       </div>
 

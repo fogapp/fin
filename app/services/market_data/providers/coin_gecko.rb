@@ -14,11 +14,17 @@ module MarketData
         @client = T.let(::CoinGecko::Client.new, ::CoinGecko::Client)
       end
 
-      sig { params(security: Security, link: InstrumentDataLink, full: T::Boolean).returns(Integer) }
-      def sync_candles(security, link, full: false)
+      # `since` is the newest provider candle already stored; a gap wider
+      # than the 30-day top-up asks for the full (trailing-year) history.
+      sig do
+        params(security: Security, link: InstrumentDataLink, full: T::Boolean, since: T.nilable(Date))
+          .returns(Integer)
+      end
+      def sync_candles(security, link, full: false, since: nil)
         coin_id = link.provider_ref.presence || resolve_coin_id!(security, link)
         return 0 if coin_id.blank?
 
+        full ||= !since.nil? && since < Date.current - 28
         CandleWriter.write!(security, fetch_history(coin_id, full: full), source: SOURCE, adjusted: false)
       end
 
@@ -27,7 +33,7 @@ module MarketData
       sig { params(security: Security, from: Date).returns(T::Hash[Date, BigDecimal]) }
       def fetch_closes(security, from:)
         coin_id = InstrumentIdentifier.find_by(security_id: security.id, scheme: "coingecko_id")&.value ||
-                  @client.coin_id_for(T.must(security.ticker))
+                  remember_coin_id!(security)
         return {} if coin_id.blank?
 
         days = [ (Date.current - from).to_i, 1 ].max
@@ -48,6 +54,15 @@ module MarketData
         raise unless full && e.message.include?("10012")
 
         @client.daily_history(coin_id, days: 365)
+      end
+
+      # The symbol → id lookup is a request of its own; keep the answer so a
+      # cross-check costs one call per instrument, not two, from then on.
+      sig { params(security: Security).returns(T.nilable(String)) }
+      def remember_coin_id!(security)
+        coin_id = @client.coin_id_for(T.must(security.ticker))
+        Instruments::Resolver.register!(security, "coingecko_id" => coin_id) if coin_id.present?
+        coin_id
       end
 
       sig { params(security: Security, link: InstrumentDataLink).returns(T.nilable(String)) }

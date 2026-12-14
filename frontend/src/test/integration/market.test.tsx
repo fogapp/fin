@@ -44,8 +44,9 @@ const SECURITIES: SecuritySummary[] = [
   {
     id: "sec-nvda", ticker: "NVDA", name: "NVIDIA Corp", security_type: "Stock",
     instrument_class: "equity", display_name: "NVIDIA Corp (NVDA)",
-    // A 3-day-old EOD price is normal over a weekend — must NOT badge.
-    latest_price: { date: "2026-06-28", close: 158.11, source: "alpha_vantage", age_days: 3 },
+    // Friday's close seen on Monday: three days old, one session missed —
+    // normal over a weekend, must NOT badge.
+    latest_price: { date: "2026-06-26", close: 158.11, source: "alpha_vantage", age_days: 3 },
     ytd_change_pct: -8.4, day_change_pct: -3.21, spark: [165, 160, 158.11], market_value: 0, watched: true,
   },
   // Known but neither held nor watched — only surfaced as an "add" suggestion.
@@ -77,8 +78,7 @@ const SECURITIES: SecuritySummary[] = [
     latest_price: { date: "2026-06-21", close: 0.31, source: "coin_gecko", age_days: 12 },
     ytd_change_pct: -12.5, day_change_pct: -0.9, spark: [0.33, 0.32, 0.31], market_value: 0, watched: true,
   },
-  // Watched crypto with a moderately stale price (past the 5-day weekend
-  // allowance) → amber badge.
+  // Watched crypto with a moderately stale price → amber badge.
   {
     id: "sec-eth", ticker: "ETH", name: "Ethereum", security_type: "Crypto",
     instrument_class: "crypto", display_name: "Ethereum (ETH)",
@@ -126,6 +126,13 @@ const NVDA_DETAIL: SecurityDetail = {
   recent_transactions: [],
 };
 
+// The securities list column. The overview pane repeats holdings and watched
+// tickers in its own tables, so list assertions are scoped to the column.
+const list = () => within(screen.getByRole("region", { name: "Securities" }));
+// The column appears once the app shell has loaded; the first lookup waits for it.
+const findInList = async (text: string | RegExp) =>
+  within(await screen.findByRole("region", { name: "Securities" })).findByText(text);
+
 beforeEach(() => {
   clearToken();
   sessionStorage.clear();
@@ -155,28 +162,28 @@ describe("Market: list", () => {
     renderApp({ initialPath: "/market", initialToken: "tok" });
 
     // Watched securities: ticker primary, name subtitle, latest close, YTD change
-    expect(await screen.findByText("NVDA")).toBeInTheDocument();
-    expect(screen.getByText("NVIDIA Corp")).toBeInTheDocument();
-    expect(screen.getByText("$158.11")).toBeInTheDocument();
-    expect(screen.getByText("-3.21%")).toBeInTheDocument();
-    expect(screen.getByText("DOGE")).toBeInTheDocument();
-    expect(screen.getByText("ETH")).toBeInTheDocument();
+    expect(await findInList("NVDA")).toBeInTheDocument();
+    expect(list().getByText("NVIDIA Corp")).toBeInTheDocument();
+    expect(list().getByText("$158.11")).toBeInTheDocument();
+    expect(list().getByText("-3.21%")).toBeInTheDocument();
+    expect(list().getByText("DOGE")).toBeInTheDocument();
+    expect(list().getByText("ETH")).toBeInTheDocument();
 
     // Watched securities list even when they're also held
-    expect(screen.getByText("COIN")).toBeInTheDocument();
+    expect(list().getByText("COIN")).toBeInTheDocument();
 
     // Held-only securities are not listed
-    expect(screen.queryByText("AAPL")).not.toBeInTheDocument();
-    expect(screen.queryByText("VTI")).not.toBeInTheDocument();
-    expect(screen.queryByText("BTC")).not.toBeInTheDocument();
+    expect(list().queryByText("AAPL")).not.toBeInTheDocument();
+    expect(list().queryByText("VTI")).not.toBeInTheDocument();
+    expect(list().queryByText("BTC")).not.toBeInTheDocument();
 
     // Unwatched, unheld securities are not listed
-    expect(screen.queryByText("TSLA")).not.toBeInTheDocument();
+    expect(list().queryByText("TSLA")).not.toBeInTheDocument();
 
     // No section headers or instrument-class grouping
     expect(screen.queryByRole("button", { name: "Watchlist" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Holdings" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Equities & funds")).not.toBeInTheDocument();
+    expect(list().queryByText("Equities & funds")).not.toBeInTheDocument();
 
     // With nothing selected the main pane is the market overview dashboard
     expect(await screen.findByText("S&P 500")).toBeInTheDocument();
@@ -195,36 +202,37 @@ describe("Market: list", () => {
     });
 
     renderApp({ initialPath: "/market", initialToken: "tok" });
-    expect(await screen.findByText("No securities yet")).toBeInTheDocument();
-    expect(screen.getByText("Add a ticker to start tracking.")).toBeInTheDocument();
+    expect(await findInList("No securities yet")).toBeInTheDocument();
+    expect(list().getByText("Add a ticker to start tracking.")).toBeInTheDocument();
   });
 
   it("filters the list by search query and shows a no-match message", async () => {
     renderApp({ initialPath: "/market", initialToken: "tok" });
-    await screen.findByText("NVDA");
+    await findInList("NVDA");
 
     const search = screen.getByPlaceholderText(/Search securities/);
     fireEvent.change(search, { target: { value: "nvda" } });
 
-    expect(screen.getByText("NVDA")).toBeInTheDocument();
-    expect(screen.queryByText("DOGE")).not.toBeInTheDocument();
-    expect(screen.queryByText("ETH")).not.toBeInTheDocument();
+    expect(list().getByText("NVDA")).toBeInTheDocument();
+    expect(list().queryByText("DOGE")).not.toBeInTheDocument();
+    expect(list().queryByText("ETH")).not.toBeInTheDocument();
 
+    // The no-match message waits for the remote lookup, which may still find it.
     fireEvent.change(search, { target: { value: "ZZZZ" } });
-    expect(screen.getByText("No securities match the current filters.")).toBeInTheDocument();
+    expect(await findInList("No securities match “ZZZZ”.")).toBeInTheDocument();
   });
 
   it("doesn't repeat a watched-and-held security under 'Already tracked'", async () => {
     renderApp({ initialPath: "/market", initialToken: "tok" });
-    await screen.findByText("COIN");
+    await findInList("COIN");
 
     fireEvent.change(screen.getByPlaceholderText(/Search securities/), { target: { value: "coin" } });
 
     // One row, in the watchlist — not a second copy under "Already tracked",
     // which here holds only the unwatched name match (Bitcoin).
-    expect(screen.getAllByText("COIN")).toHaveLength(1);
-    expect(screen.getByText("Already tracked")).toBeInTheDocument();
-    expect(screen.getByText("BTC")).toBeInTheDocument();
+    expect(list().getAllByText("COIN")).toHaveLength(1);
+    expect(list().getByText("Already tracked")).toBeInTheDocument();
+    expect(list().getByText("BTC")).toBeInTheDocument();
   });
 
   it("surfaces held securities under 'Already tracked' when searched", async () => {
@@ -240,16 +248,16 @@ describe("Market: list", () => {
     });
 
     renderApp({ initialPath: "/market", initialToken: "tok" });
-    await screen.findByText("NVDA");
+    await findInList("NVDA");
 
     fireEvent.change(screen.getByPlaceholderText(/Search securities/), { target: { value: "aapl" } });
 
-    expect(screen.getByText("Already tracked")).toBeInTheDocument();
-    expect(screen.getByText("AAPL")).toBeInTheDocument();
-    expect(screen.queryByText("NVDA")).not.toBeInTheDocument();
+    expect(list().getByText("Already tracked")).toBeInTheDocument();
+    expect(list().getByText("AAPL")).toBeInTheDocument();
+    expect(list().queryByText("NVDA")).not.toBeInTheDocument();
 
     // Clicking a tracked match opens its detail pane
-    fireEvent.click(screen.getByText("AAPL"));
+    fireEvent.click(list().getByText("AAPL"));
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith("/market/AAPL");
     });
@@ -273,13 +281,54 @@ describe("Market: list", () => {
     });
 
     renderApp({ initialPath: "/market", initialToken: "tok" });
-    await screen.findByText("NVDA");
+    await findInList("NVDA");
 
     const search = screen.getByPlaceholderText(/Search securities/);
     fireEvent.change(search, { target: { value: "nvda" } });
 
-    expect(screen.getByText("NVDA")).toBeInTheDocument();
-    expect(screen.queryByText("DOGE")).not.toBeInTheDocument();
+    expect(list().getByText("NVDA")).toBeInTheDocument();
+    expect(list().queryByText("DOGE")).not.toBeInTheDocument();
+  });
+});
+
+describe("Market: overview", () => {
+  it("tabulates holdings by value and the watchlist, with the day's pulse in the rail", async () => {
+    apiMock.get.mockImplementation(async (path: string) => {
+      if (path === "/me") return ME_PAYLOAD as never;
+      if (path === "/preferences") return { data: {} } as never;
+      if (path === "/market") return SECURITIES as never;
+      if (path === "/market/summary") return MARKET_SUMMARY as never;
+      if (path === "/portfolio") return {
+        ...EMPTY_PORTFOLIO,
+        summary: { ...EMPTY_PORTFOLIO.summary, total_value: 120000, unrealized_gl: 15000 },
+      } as never;
+      return [] as never;
+    });
+    renderApp({ initialPath: "/market", initialToken: "tok" });
+
+    // Holdings: every held security, largest first, with its weight.
+    const holdings = await screen.findByRole("table", { name: "Your holdings" });
+    const tickers = within(holdings).getAllByRole("row").slice(1).map((r) => r.querySelector("span.truncate")?.textContent);
+    expect(tickers).toEqual(["VTI", "AAPL", "BTC", "COIN"]);
+    expect(within(holdings).getByText("50.0%")).toBeInTheDocument(); // 52,000 / 104,100
+
+    // Watchlist: watched securities only, held or not.
+    const watchlist = screen.getByRole("table", { name: "Watchlist" });
+    expect(within(watchlist).getByText("NVDA")).toBeInTheDocument();
+    expect(within(watchlist).getByText("COIN")).toBeInTheDocument();
+    expect(within(watchlist).queryByText("AAPL")).not.toBeInTheDocument();
+
+    // The rail: portfolio (with today's estimated move), movers, news.
+    const rail = screen.getByRole("complementary", { name: "Today" });
+    expect(within(rail).getByText("Your Portfolio")).toBeInTheDocument();
+    expect(within(rail).getByText("Today")).toBeInTheDocument();
+    expect(within(rail).getByText("Top Gainers")).toBeInTheDocument();
+    expect(within(rail).getByText("Top Losers")).toBeInTheDocument();
+    expect(within(rail).getByText("NVIDIA announces the next thing")).toBeInTheDocument();
+
+    // A holdings row opens the security's detail pane.
+    fireEvent.click(within(holdings).getByText("VTI"));
+    await waitFor(() => expect(apiMock.get).toHaveBeenCalledWith("/market/VTI"));
   });
 });
 
@@ -288,29 +337,29 @@ describe("Market: staleness", () => {
     renderApp({ initialPath: "/market", initialToken: "tok" });
 
     // 6-day-old price → amber badge titled with the provider
-    const amber = await screen.findByText("6d stale");
+    const amber = await findInList("6d stale");
     expect(amber).toHaveAttribute("title", "Last price from CoinMarketCap");
     expect(amber.className).toContain("text-warning");
 
     // 12-day-old price → red badge
-    const red = screen.getByText("12d stale");
+    const red = list().getByText("12d stale");
     expect(red).toHaveAttribute("title", "Last price from CoinGecko");
     expect(red.className).toContain("text-negative");
 
-    // Ages within the 5-day weekend/holiday allowance carry no badge but
-    // keep the source as title.
-    expect(screen.queryByText("0d stale")).not.toBeInTheDocument();
-    expect(screen.queryByText("3d stale")).not.toBeInTheDocument();
-    expect(screen.getByText("$158.11")).toHaveAttribute("title", "Alpha Vantage");
+    // A current price — today's, or Friday's seen over a weekend — carries no
+    // badge but keeps its source and date as title.
+    expect(list().queryByText("0d stale")).not.toBeInTheDocument();
+    expect(list().queryByText("3d stale")).not.toBeInTheDocument();
+    expect(list().getByText("$158.11")).toHaveAttribute("title", expect.stringMatching(/^Alpha Vantage · /));
   });
 });
 
 describe("Market: watch / unwatch", () => {
   it("POSTs /market/watch with the typed ticker", async () => {
     renderApp({ initialPath: "/market", initialToken: "tok" });
-    await screen.findByText("NVDA");
+    await findInList("NVDA");
 
-    fireEvent.click(screen.getByTitle("Add to watchlist"));
+    fireEvent.click(screen.getByRole("button", { name: "Add to watchlist" }));
     const input = screen.getByPlaceholderText(/Ticker symbol/);
     fireEvent.change(input, { target: { value: "msft" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
@@ -320,18 +369,19 @@ describe("Market: watch / unwatch", () => {
     });
 
     // Post-watch sync indicator
-    expect(await screen.findByText(/Fetching prices for MSFT/)).toBeInTheDocument();
+    expect(await findInList(/Fetching prices for MSFT/)).toBeInTheDocument();
   });
 
   it("POSTs /market/watch with ticker and name when a suggestion is clicked", async () => {
     renderApp({ initialPath: "/market", initialToken: "tok" });
-    await screen.findByText("NVDA");
+    await findInList("NVDA");
 
-    fireEvent.click(screen.getByTitle("Add to watchlist"));
+    fireEvent.click(screen.getByRole("button", { name: "Add to watchlist" }));
     fireEvent.change(screen.getByPlaceholderText(/Ticker symbol/), { target: { value: "TS" } });
 
-    // TSLA is known but unwatched/unheld, so it shows up as a suggestion
-    fireEvent.click(await screen.findByText("TSLA"));
+    // TSLA is known but unwatched/unheld, so it shows up as a suggestion (in
+    // the list floating under the field, not in the section)
+    fireEvent.click(await screen.findByRole("option", { name: /TSLA/ }));
 
     await waitFor(() => {
       expect(apiMock.post).toHaveBeenCalledWith("/market/watch", { ticker: "TSLA", name: "Tesla Inc" });
@@ -341,7 +391,7 @@ describe("Market: watch / unwatch", () => {
   it("DELETEs /market/:ticker/unwatch when removing a watchlist row", async () => {
     renderApp({ initialPath: "/market", initialToken: "tok" });
 
-    const row = (await screen.findByText("NVDA")).closest("button");
+    const row = (await findInList("NVDA")).closest("button");
     expect(row).not.toBeNull();
 
     // The remove affordance is a nested role="button" inside the row
@@ -355,6 +405,7 @@ describe("Market: watch / unwatch", () => {
 
 describe("Market: remote ticker search", () => {
   const REMOTE_RESULTS = {
+    status: "ok",
     results: [
       { ticker: "PLTR", name: "Palantir Technologies Inc", security_type: "Equity",
         region: "United States", currency: "USD", instrument_class: "equity", match_score: 1.0 },
@@ -407,85 +458,72 @@ describe("Market: remote ticker search", () => {
     });
   });
 
-  it("does not query the provider for short inputs", async () => {
+  it("looks up single-letter tickers (F, T, V are real ones)", async () => {
     stubRemoteSearch();
     renderApp({ initialPath: "/market", initialToken: "tok" });
     await screen.findByText("NVDA");
 
-    fireEvent.change(screen.getByPlaceholderText("Search securities…"), { target: { value: "P" } });
+    fireEvent.change(screen.getByPlaceholderText("Search securities…"), { target: { value: "F" } });
 
-    await new Promise((r) => setTimeout(r, 400));
-    expect(apiMock.get).not.toHaveBeenCalledWith(expect.stringContaining("/market/search"));
+    await waitFor(() => {
+      expect(apiMock.get).toHaveBeenCalledWith("/market/search?q=F", { signal: expect.any(AbortSignal) });
+    });
+  });
+
+  function stubSearchStatus(status: string) {
+    apiMock.get.mockImplementation(async (path: string) => {
+      if (path === "/me") return ME_PAYLOAD as never;
+      if (path === "/preferences") return { data: {} } as never;
+      if (path === "/market") return SECURITIES as never;
+      if (path.startsWith("/market/search")) return { status, results: [] } as never;
+      return [] as never;
+    });
+  }
+
+  it("says the lookup isn't set up, instead of 'no match', when no provider is configured", async () => {
+    stubSearchStatus("unconfigured");
+    renderApp({ initialPath: "/market", initialToken: "tok" });
+    await screen.findByText("NVDA");
+
+    fireEvent.change(screen.getByPlaceholderText("Search securities…"), { target: { value: "PLTR" } });
+
+    expect(await screen.findByText("Ticker lookup isn't set up")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open integrations" })).toHaveAttribute("href", "/settings#topic=integrations");
+    expect(screen.queryByText(/No securities match/)).not.toBeInTheDocument();
+  });
+
+  it("says the provider is out of requests when the lookup is rate limited", async () => {
+    stubSearchStatus("rate_limited");
+    renderApp({ initialPath: "/market", initialToken: "tok" });
+    await screen.findByText("NVDA");
+
+    fireEvent.change(screen.getByPlaceholderText("Search securities…"), { target: { value: "PLTR" } });
+
+    expect(await screen.findByText("Ticker lookup is out of requests")).toBeInTheDocument();
+  });
+
+  it("says nothing matched when the provider answered with nothing", async () => {
+    stubSearchStatus("ok");
+    renderApp({ initialPath: "/market", initialToken: "tok" });
+    await screen.findByText("NVDA");
+
+    fireEvent.change(screen.getByPlaceholderText("Search securities…"), { target: { value: "ZZZZ" } });
+
+    expect(await screen.findByText("No securities match “ZZZZ”.")).toBeInTheDocument();
   });
 });
 
-describe("Market: detail pane", () => {
-  it("clicking a security loads its detail pane", async () => {
+describe("Market: adding a ticker by hand", () => {
+  it("shows the server's reason when the ticker doesn't exist", async () => {
+    apiMock.post.mockRejectedValue(new Error("No stock, ETF or fund found for NVDAA"));
     renderApp({ initialPath: "/market", initialToken: "tok" });
+    await screen.findByText("NVDA");
 
-    fireEvent.click(await screen.findByText("NVDA"));
+    await userEvent.click(screen.getByRole("button", { name: "Add to watchlist" }));
+    await userEvent.type(screen.getByLabelText("Ticker symbol"), "nvdaa");
+    await userEvent.click(screen.getByRole("button", { name: "Add" }));
 
-    await waitFor(() => {
-      expect(apiMock.get).toHaveBeenCalledWith("/market/NVDA");
-    });
-
-    // Detail-pane chrome replaces the placeholder. "Add transaction" now lives
-    // in the "Page actions" pencil dropdown of the detail pane's header
-    // (menu items render in a portal on document.body).
-    await userEvent.setup().click(await screen.findByRole("button", { name: /Page actions/i }));
-    expect(await screen.findByRole("menuitem", { name: /Add transaction/i })).toBeInTheDocument();
-    expect(screen.getByText("View On")).toBeInTheDocument();
-    // The overview dashboard is replaced by the detail pane
-    expect(screen.queryByText("Top Gainers")).not.toBeInTheDocument();
-  });
-
-  it("watches the security from the link beside the price timestamp", async () => {
-    // Standalone detail route: the list's icon-only "+" toggle carries the
-    // same label, and this test is about the detail link.
-    renderApp({ initialPath: "/market/NVDA", initialToken: "tok" });
-
-    fireEvent.click(await screen.findByRole("button", { name: "Add to watchlist" }));
-
-    await waitFor(() => {
-      expect(apiMock.post).toHaveBeenCalledWith("/market/watch", {
-        ticker: "NVDA", name: "NVIDIA Corp", instrument_class: "equity",
-      });
-    });
-  });
-
-  it("offers removal instead when the security is already watched", async () => {
-    apiMock.get.mockImplementation(async (path: string) => {
-      if (path === "/me") return ME_PAYLOAD as never;
-      if (path === "/preferences") return { data: {} } as never;
-      if (path === "/market") return SECURITIES as never;
-      if (path === "/market/NVDA") return { ...NVDA_DETAIL, watched: true } as never;
-      return [] as never;
-    });
-
-    renderApp({ initialPath: "/market/NVDA", initialToken: "tok" });
-
-    fireEvent.click(await screen.findByRole("button", { name: "Remove from watchlist" }));
-
-    await waitFor(() => {
-      expect(apiMock.delete).toHaveBeenCalledWith("/market/NVDA/unwatch");
-    });
-  });
-
-  it("hides the watchlist link for crypto, which isn't watchable", async () => {
-    apiMock.get.mockImplementation(async (path: string) => {
-      if (path === "/me") return ME_PAYLOAD as never;
-      if (path === "/preferences") return { data: {} } as never;
-      if (path === "/market") return SECURITIES as never;
-      if (path === "/market/BTC") {
-        return { ...NVDA_DETAIL, id: "sec-btc", ticker: "BTC", name: "Bitcoin",
-                 security_type: "Crypto", instrument_class: "crypto" } as never;
-      }
-      return [] as never;
-    });
-
-    renderApp({ initialPath: "/market/BTC", initialToken: "tok" });
-
-    await screen.findByText(/As of/);
-    expect(screen.queryByRole("button", { name: "Add to watchlist" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("No stock, ETF or fund found for NVDAA");
+    expect(apiMock.post).toHaveBeenCalledWith("/market/watch", { ticker: "NVDAA", name: undefined, instrument_class: undefined });
   });
 });

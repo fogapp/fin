@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 import { queries } from "@/api/queries";
 import { formatDate } from "@/lib/utils";
+import { Hint } from "@/fog-ui/fog/hint";
 
 /** Office-only section: the spreadsheets Fin keeps in the instance, so the
  *  settings pane answers "what has it made, and is it still refreshing?"
@@ -33,15 +34,17 @@ export function OfficeSheets() {
                 )}
               </div>
               {sheet.url && (
-                <a
-                  href={sheet.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="shrink-0 text-muted-foreground hover:text-foreground"
-                  aria-label={`Open ${sheet.title} in Office`}
-                >
-                  <ExternalLink size={13} />
-                </a>
+                <Hint text="Open in Office">
+                  <a
+                    href={sheet.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="shrink-0 text-muted-foreground hover:text-foreground"
+                    aria-label={`Open ${sheet.title} in Office`}
+                  >
+                    <ExternalLink size={13} />
+                  </a>
+                </Hint>
               )}
             </li>
           ))}

@@ -24,6 +24,9 @@ module Importers
     rescue Importers::Dispatcher::UnknownFormatError => e
       record.update(status: :failed, kind: :unknown, finished_at: Time.current, error_log: e.message)
       record.reload
+    rescue Importers::BrokerExportCsv::ReadError => e
+      record.update(status: :failed, finished_at: Time.current, error_log: e.message)
+      record.reload
     rescue => e
       record.update(status: :failed, finished_at: Time.current, error_log: "#{e.class}: #{e.message}")
       record.reload

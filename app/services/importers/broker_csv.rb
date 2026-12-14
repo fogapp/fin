@@ -20,10 +20,6 @@ module Importers
 
       # The row content includes the account number, so no extra scope needed.
       hash = dedup_row_hash(row)
-      if already_imported?(InvestmentTransaction, hash, row)
-        result.skipped += 1
-        return
-      end
 
       broker  = Broker.find_or_create_by!(name: default_broker)
       account = Account.find_or_create_by!(broker: broker, account_number: row["Account Number"]) do |a|
@@ -36,7 +32,7 @@ module Importers
         t.category = row["Type"]
       end
 
-      InvestmentTransaction.create!(
+      attributes = {
         account: account,
         security: security,
         transaction_type: ttype,
@@ -64,8 +60,17 @@ module Importers
         check_number:      row["Check Number"].presence,
         tax_withheld:      dec(row["Tax Withheld"]),
         executing_dealer:  row["Broker"].presence,
-        source_row_hash:   hash
-      )
+        source_row_hash:   hash,
+        origin:            LedgerOrigin::FILE
+      }
+      held = ledger_holds?(investment_key(attributes)) { investment_rows_like(attributes) }
+      return skip!(result, ALREADY_IMPORTED) if already_imported?(InvestmentTransaction, hash, row)
+      if (covered = brokerage_connection_covers?(account, attributes))
+        return skip!(result, covered)
+      end
+      return skip!(result, ALREADY_HELD) if held
+
+      InvestmentTransaction.create!(**attributes)
       result.imported += 1
     end
 

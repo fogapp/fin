@@ -38,13 +38,14 @@ RSpec.describe "Api::V1 query budgets", type: :request do
   # measured count on this fixture, so growth proportional to the number of
   # holdings trips the budget rather than sliding by.
   {
-    "/api/v1/portfolio"         => 22,
+    "/api/v1/portfolio"         => 23, # +1: the shared run's lock
     "/api/v1/accounts"          => 18,
     "/api/v1/cash_transactions" => 10,
     "/api/v1/cost_basis"        => 18,
-    "/api/v1/net_worth"         => 24, # PortfolioSeries: a fixed handful, not per holding
+    "/api/v1/net_worth"         => 25, # PortfolioSeries: a fixed handful, not per holding (+1: the shared run's lock)
     "/api/v1/cashflow"          => 32,
-    "/api/v1/dashboard"         => 38 # PortfolioSeries: + conversions and splits
+    "/api/v1/dashboard"         => 26,
+    "/api/v1/dashboard/portfolio_chart" => 21 # PortfolioSeries: + conversions and splits
   }.each do |path, budget|
     it "serves GET #{path} in at most #{budget} queries" do
       # Warm the request-scoped caches the endpoint would have in a real

@@ -44,13 +44,42 @@ RSpec.describe "Market", type: :request do
         schema "$ref" => "#/components/schemas/TickerSearchResults"
         let(:q) { "tesla" }
         before do
-          allow(::AlphaVantage).to receive(:configured?).and_return(true)
+          allow(::AlphaVantage).to receive_messages(configured?: true, api_key: "test-key")
           allow_any_instance_of(AlphaVantage::Client).to receive(:symbol_search).and_return(
             [ { ticker: "TSLA", name: "Tesla Inc.", security_type: "Equity", region: "United States",
                 currency: "USD", match_score: 1.0 } ]
           )
+          allow_any_instance_of(CoinGecko::Client).to receive(:search_coins).and_return(
+            [ { id: "tesla-coin", symbol: "TSLAC", name: "Tesla Coin", rank: 4000 } ]
+          )
         end
-        run_test!
+        run_test! do |response|
+          body = response.parsed_body
+          expect(body["status"]).to eq("ok")
+          expect(body["results"].map { |r| r["instrument_class"] }).to eq(%w[equity crypto])
+        end
+      end
+    end
+  end
+
+  path "/api/v1/market/health" do
+    get "Price-feed health: freshness, unpriceable instruments, provider allowances" do
+      tags "Securities"
+      produces "application/json"
+      description "How current this household's tracked instruments are, which ones a provider can't price " \
+                  "(and why), and how much of each provider's request allowance is spent."
+
+      response "200", "market data health" do
+        schema "$ref" => "#/components/schemas/MarketHealth"
+        before do
+          wealth
+          InstrumentDataLink.create!(security: wealth.aapl, capability: MarketData::Capability::Candles,
+                                     provider: MarketData::Provider::Tiingo, consecutive_failures: 2,
+                                     last_error: "Tiingo HTTP 404: Ticker not found", last_attempt_at: Time.current)
+        end
+        run_test! do |response|
+          expect(response.parsed_body["problems"].sole).to include("ticker" => wealth.aapl.ticker, "disabled" => false)
+        end
       end
     end
   end
@@ -65,7 +94,11 @@ RSpec.describe "Market", type: :request do
         properties: {
           ticker:           { type: :string },
           name:             { type: :string },
-          instrument_class: { type: :string, enum: %w[equity etf mutual_fund], description: "Defaults to equity" }
+          instrument_class: {
+            type: :string, enum: %w[equity etf mutual_fund crypto],
+            description: "Omit for a hand-typed ticker: it is checked against the search provider, which supplies the class " \
+                         "(equity when none can answer)"
+          }
         },
         required: %w[ticker]
       }
@@ -73,6 +106,16 @@ RSpec.describe "Market", type: :request do
       response "200", "security watched" do
         schema "$ref" => "#/components/schemas/SecurityWatchResult"
         let(:body) { { ticker: "MSFT", name: "Microsoft" } }
+        run_test!
+      end
+
+      response "422", "no such ticker" do
+        schema "$ref" => "#/components/schemas/Error"
+        let(:body) { { ticker: "MSFTT" } }
+        before do
+          allow(::AlphaVantage).to receive_messages(configured?: true, api_key: "test-key")
+          allow_any_instance_of(AlphaVantage::Client).to receive(:symbol_search).and_return([])
+        end
         run_test!
       end
     end
@@ -118,6 +161,32 @@ RSpec.describe "Market", type: :request do
     end
   end
 
+  path "/api/v1/market/{id}/holding" do
+    parameter name: :id, in: :path, schema: { type: :string }, required: true, description: "Ticker symbol"
+
+    get "The household's holding over time: value, net contributions, change in value and income" do
+      tags "Securities"
+      produces "application/json"
+
+      response "200", "holding history" do
+        schema "$ref" => "#/components/schemas/SecurityHolding"
+        let(:id) { wealth.aapl.ticker }
+        run_test! do |response|
+          history = response.parsed_body["history"]
+          expect(history["summary"]["income"]).to eq(12.5)
+          expect(history["series"]).not_to be_empty
+          expect(history["by_account"].map { |a| a["account_name"] }).to eq([ "Brokerage" ])
+        end
+      end
+
+      response "404", "not found" do
+        schema "$ref" => "#/components/schemas/Error"
+        let(:id) { "NOPE" }
+        run_test!
+      end
+    end
+  end
+
   path "/api/v1/market/{id}/news" do
     parameter name: :id, in: :path, schema: { type: :string }, required: true, description: "Ticker symbol"
 
@@ -156,7 +225,7 @@ RSpec.describe "Market", type: :request do
       response "200", "refresh enqueued" do
         schema "$ref" => "#/components/schemas/SecurityRefreshResult"
         let(:id) { wealth.aapl.ticker }
-        before { allow(::AlphaVantage).to receive(:configured?).and_return(true) }
+        before { allow(::AlphaVantage).to receive_messages(configured?: true, api_key: "test-key") }
         run_test!
       end
 

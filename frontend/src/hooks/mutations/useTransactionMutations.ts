@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { invalidate, keys } from "@/api/keys";
 import type { CashTransaction } from "@/api/types";
-import { invalidateTransactionAggregates, updateTransactionInCaches } from "@/lib/transactionCache";
+import { invalidateTransactionAggregates, removeLinkFromCaches, updateTransactionInCaches } from "@/lib/transactionCache";
 
 export type TransactionPatch = Partial<Pick<CashTransaction, "merchant_id" | "category_id" | "memo" | "budget_excluded">>;
 
@@ -49,6 +49,13 @@ export function useTransactionMutations(txId: string) {
     onSuccess: onTagChange,
   });
 
+  // DELETE answers 204 with no row, and nothing else on the row changed, so
+  // the link is dropped from every cached copy of it in place.
+  const removeLink = useMutation({
+    mutationFn: (linkId: string) => api.delete(`/cash_transactions/${txId}/links/${linkId}`),
+    onSuccess: (_data, linkId) => removeLinkFromCaches(qc, txId, linkId),
+  });
+
   const confirmTransfer = useMutation({
     mutationFn: (transferId: string) => api.post(`/transfers/${transferId}/confirm`, {}),
     onSuccess: onTransferChange,
@@ -84,5 +91,5 @@ export function useTransactionMutations(txId: string) {
     },
   });
 
-  return { patch, addTag, removeTag, createAndAddTag, confirmTransfer, toggleIncludeInSpend, unlinkTransfer, applyToOthers, destroy };
+  return { patch, addTag, removeTag, createAndAddTag, removeLink, confirmTransfer, toggleIncludeInSpend, unlinkTransfer, applyToOthers, destroy };
 }

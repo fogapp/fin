@@ -7,9 +7,13 @@ module Api
 
       sig { returns(T::Hash[T.untyped, T.untyped]) }
       def index
+        # A group narrows every block to its accounts (AccountGroups); nil
+        # is the whole household.
+        account_ids = account_group_scope
         current     = ::Positions::CurrentPositions.new
-        as_of       = current.as_of_date
         all_current = current.relation
+        all_current = all_current.where(account_id: account_ids) if account_ids
+        as_of       = account_ids ? all_current.maximum(:as_of_date) : current.as_of_date
 
         total_value, total_income = all_current.pick(
           Arel.sql("SUM(market_value)"),
@@ -24,7 +28,7 @@ module Api
           .sort_by { |_, v| -v }
           .to_h
 
-        history = merged_portfolio_history
+        history = merged_portfolio_history(account_ids)
 
         # One row per security. Imported and computed snapshots for the same
         # security rarely share a price, so grouping by price (as this used
@@ -77,7 +81,11 @@ module Api
             }
           end
 
-        fill_resolved_cost_basis!(consolidated)
+        # Lots and the ledger fallback are household-wide per security, so
+        # against a group's share of a holding they would claim the other
+        # accounts' basis too. A scoped view keeps the snapshots' own basis,
+        # as an account's holdings do.
+        fill_resolved_cost_basis!(consolidated) unless account_ids
         fill_labels!(consolidated)
 
         total_cost = consolidated.sum { |p| p[:cost_basis] }
@@ -100,13 +108,15 @@ module Api
       # Combines brokerage position-snapshot history with daily crypto account-balance
       # history. Each series is carried forward from its own first date so early
       # brokerage dates don't pick up crypto that wasn't tracked yet.
-      sig { returns(T.untyped) }
-      def merged_portfolio_history
+      sig { params(account_ids: T.nilable(T::Array[String])).returns(T.untyped) }
+      def merged_portfolio_history(account_ids = nil)
         # Ledger × adjusted closes where transaction history exists (split
         # cliffs and rewritten Plaid dates are impossible by construction);
         # snapshot batch sums remain only as the no-ledger fallback inside
         # the series.
-        honest = ::Valuation::PortfolioSeries.call(from: 1.year.ago.to_date)
+        # The household's shared run of it — the same trailing year the
+        # dashboard chart, net worth and this page's performance figures read.
+        honest = ::Valuation::SharedPortfolioSeries.total(from: Date.current - 1.year, account_ids: account_ids)
         # PortfolioSeries values everything it can see — ledger positions
         # and observation-only holdings alike — so nothing may be layered on
         # top of it (the old crypto overlay would double-count every coin).
@@ -114,15 +124,20 @@ module Api
 
         # No priced ledger at all: fall back to the legacy snapshot batch
         # sums plus the computed crypto overlay (disjoint sources).
+        snapshots = ::PositionSnapshot.where.not(::Positions::CurrentPositions::COMPUTED_PREFIX_SQL)
+        snapshots = snapshots.where(account_id: account_ids) if account_ids
         brokerage = T.cast(
-          ::PositionSnapshot
-            .where.not(::Positions::CurrentPositions::COMPUTED_PREFIX_SQL)
+          snapshots
             .group(:as_of_date)
             .order(:as_of_date)
             .sum(:market_value),
           T::Hash[T.untyped, T.untyped]
         ).transform_keys { |d| d.to_s }
           .transform_values(&:to_f)
+
+        # The crypto overlay is household-wide; a group's fallback is its
+        # own snapshots alone.
+        return brokerage if account_ids
 
         crypto = ::CryptoBalanceHistory.new.daily_totals
         return brokerage if crypto.empty?

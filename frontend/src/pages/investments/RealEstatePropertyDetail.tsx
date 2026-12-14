@@ -22,6 +22,8 @@ import type { PageAction } from "@/components/layout/PageHeader";
 import type { RealEstatePropertyDetail, RealEstateValuation, RealEstateValuationSource } from "@/api/types";
 import { RefreshButton } from "./RealEstateSection";
 import { invalidate, keys } from "@/api/keys";
+import { Hint } from "@/fog-ui/fog/hint";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
 
 const SOURCE_LABEL: Record<RealEstateValuationSource, string> = {
   rentcast:       "RentCast estimate",
@@ -93,7 +95,7 @@ export function PropertyDetail({ id, onBack }: { id: string; onBack: () => void 
                     : [{ key: "market", label: "Market value" }]
                 }
                 height={240}
-                yFormat={(v) => formatCurrency(v, true)}
+                yDomain="fit"
               />
               {hasAssessments && (
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -246,44 +248,50 @@ function ValuationTable({ propertyId, valuations }: { propertyId: string; valuat
 
   return (
     <div className="overflow-hidden rounded-xl border">
-      <table className="w-full text-sm">
-        <thead className="border-b bg-muted/30 text-xs text-muted-foreground">
-          <tr>
-            <th className="px-3 py-2 text-left font-medium">Date</th>
-            <th className="px-3 py-2 text-left font-medium">Source</th>
-            <th className="px-3 py-2 text-right font-medium">Value</th>
-            <th className="w-10 px-3 py-2" />
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((valuation) => (
-            <tr key={valuation.id} className="border-b last:border-0">
-              <td className="px-3 py-2 tabular-nums">{formatDate(valuation.as_of)}</td>
-              <td className="px-3 py-2">
+      <DataTable
+        caption="Valuation history"
+        columns={[
+          { key: "date", header: "Date", cellClassName: "tabular-nums", cell: (v) => formatDate(v.as_of) },
+          {
+            key: "source",
+            header: "Source",
+            cell: (v) => (
+              <>
                 <span className="flex items-center gap-2">
-                  {SOURCE_LABEL[valuation.source]}
-                  {!MARKET_SOURCES.includes(valuation.source) && <Badge variant="outline">Reference</Badge>}
+                  {SOURCE_LABEL[v.source]}
+                  {!MARKET_SOURCES.includes(v.source) && <Badge variant="outline">Reference</Badge>}
                 </span>
-                {valuation.value_low !== null && valuation.value_high !== null && (
+                {v.value_low !== null && v.value_high !== null && (
                   <span className="text-xs text-muted-foreground">
-                    Range {formatCurrency(valuation.value_low, true)}–{formatCurrency(valuation.value_high, true)}
+                    Range {formatCurrency(v.value_low, true)}–{formatCurrency(v.value_high, true)}
                   </span>
                 )}
-              </td>
-              <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(valuation.amount)}</td>
-              <td className="px-3 py-2">
+              </>
+            ),
+          },
+          { key: "value", header: "Value", numeric: true, cell: (v) => formatCurrency(v.amount) },
+          {
+            key: "actions",
+            header: "",
+            srHeader: "Actions",
+            className: "w-10",
+            cell: (v) => (
+              <Hint text="Delete valuation">
                 <button
-                  onClick={() => handleRemove(valuation)}
-                  aria-label={`Delete ${formatDate(valuation.as_of)} valuation`}
+                  onClick={() => handleRemove(v)}
+                  aria-label={`Delete ${formatDate(v.as_of)} valuation`}
                   className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   <Trash2 size={13} />
                 </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+              </Hint>
+            ),
+          },
+        ] satisfies Column<RealEstateValuation>[]}
+        rows={rows}
+        rowKey={(v) => v.id}
+        density="compact"
+      />
     </div>
   );
 }

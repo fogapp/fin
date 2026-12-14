@@ -3,7 +3,7 @@ import { FileSpreadsheet, Plus, RefreshCw, ExternalLink } from "lucide-react";
 import { api } from "@/api/client";
 import { queries } from "@/api/queries";
 import type { OfficeDataset, OfficeSheetExport } from "@/api/types";
-import { Button } from "@/components/ui/button";
+import { TableIconButton } from "@/fog-ui/fog/table-filter-bar";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -11,10 +11,11 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
+} from "@/fog-ui/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 import { invalidate, keys } from "@/api/keys";
+import { Hint } from "@/fog-ui/fog/hint";
 
 interface Props {
   dataset: OfficeDataset;
@@ -104,16 +105,9 @@ export function ExportToOfficeButton({ dataset, filters, disabled }: Props) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="shrink-0 text-muted-foreground hover:text-foreground"
-          title="Export to Office"
-          aria-label="Export to Office"
-          disabled={disabled || busy}
-        >
-          <FileSpreadsheet size={13} className={cn(busy && "animate-pulse")} />
-        </Button>
+        <TableIconButton label="Export to Office" disabled={disabled || busy}>
+          <FileSpreadsheet className={cn(busy && "animate-pulse")} />
+        </TableIconButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuItem onSelect={startCreate}>
@@ -124,7 +118,7 @@ export function ExportToOfficeButton({ dataset, filters, disabled }: Props) {
         {linked.length > 0 && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuLabel>Linked sheets</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Linked sheets</DropdownMenuLabel>
             {linked.map((sheet) => (
               <DropdownMenuItem
                 key={sheet.id}
@@ -141,18 +135,20 @@ export function ExportToOfficeButton({ dataset, filters, disabled }: Props) {
                 <span className="truncate">{sheet.title}</span>
                 {/* Opening is a plain link, not a refresh — stop the row's
                     select handler so the click doesn't also rewrite the sheet. */}
-                <button
-                  type="button"
-                  aria-label={`Open ${sheet.title} in Office`}
-                  className="ml-auto shrink-0 text-muted-foreground hover:text-foreground"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.preventDefault();
-                    openSheet(sheet);
-                  }}
-                >
-                  <ExternalLink size={13} />
-                </button>
+                <Hint text="Open in Office">
+                  <button
+                    type="button"
+                    aria-label={`Open ${sheet.title} in Office`}
+                    className="ml-auto shrink-0 text-muted-foreground hover:text-foreground"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                      openSheet(sheet);
+                    }}
+                  >
+                    <ExternalLink size={13} />
+                  </button>
+                </Hint>
               </DropdownMenuItem>
             ))}
           </>

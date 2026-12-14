@@ -1,6 +1,6 @@
 # Ledger schemas: accounts, brokers, cash and investment transactions,
 # categories, tags, merchants, saved views, transfers, lots and search.
-# Mirrors Api::Render::{Account,Broker,CashTransaction,Category,Tag,Merchant,
+# Mirrors Api::Render::{Account,AccountGroup,Broker,CashTransaction,Category,Tag,Merchant,
 # SavedView,Transfer,InvestmentLot,AccountHoldings,AccountBalanceSnapshot,
 # Search} and Concerns::SerializesInvestmentTransaction.
 module OpenapiSchemas
@@ -120,8 +120,17 @@ module OpenapiSchemas
         investment_transaction_count: { type: :integer },
         portfolio_value:              NUMBER,
         latest_transaction_date:      nullable(DATE),
-        linked_loan_id:               nullable(UUID)
+        linked_loan_id:               nullable(UUID),
+        account_groups:               { type: :array, items: ref("AccountGroupRef"),
+                                        description: "The groups the account belongs to, in the household's order" }
       )),
+      AccountGroupRef: object(id: UUID, name: STRING),
+      AccountGroup: object(
+        id:          UUID,
+        name:        STRING,
+        position:    { type: :integer },
+        account_ids: { type: :array, items: UUID }
+      ),
       AccountBalancePoint: object(
         date:             DATE,
         balance:          NUMBER,
@@ -192,8 +201,25 @@ module OpenapiSchemas
         loan_name:                 nullable(STRING),
         budget_excluded:           { type: :boolean, description: "Left out of budgets (a one-off purchase); still counts in cashflow" },
         tags:                      { type: :array, items: ref("TagRef") },
+        posted:                    { type: :boolean, description: "Settled, not still pending at the bank. Only Plaid-synced rows are ever pending" },
+        link:                      STRING.merge(description: "This transaction's page in the console, as an absolute URL"),
+        links:                     { type: :array, items: ref("TransactionLink"), description: "Its paperwork in other apps, oldest first" },
         created_at:                DATE_TIME,
         updated_at:                DATE_TIME
+      ),
+      TransactionLink: object(
+        id:          UUID,
+        app:         STRING.merge(description: "The app the link points into, as a fog app name"),
+        kind:        nullable(STRING.merge(description: "What is linked there, in that app's words: message, entry")),
+        external_id: nullable(STRING.merge(description: "Its id in that app")),
+        label:       STRING,
+        url:         STRING.merge(description: "http(s) address a person opens"),
+        source_app:  nullable(STRING.merge(description: "The app whose token left the link; null when a person did")),
+        created_at:  DATE_TIME
+      ),
+      CashTransactionChanges: object(
+        transactions: { type: :array, items: ref("CashTransaction"), description: "Ordered by (updated_at, id), oldest change first" },
+        cursor:       STRING.merge(description: "Opaque. Pass as `after` to resume; unchanged when the page is empty")
       ),
       CashTransactionFilterCount: object(
         transactions: { type: :array, items: ref("CashTransaction") },

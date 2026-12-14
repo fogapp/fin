@@ -67,7 +67,7 @@ beforeEach(() => {
         compact_stats: { spend: 0, income: 0, cc_count: 0, cc_avg: 0,
                          spend_change: 0, income_change: 0,
                          cc_count_change: 0, cc_avg_change: 0 },
-        portfolio_chart: {}, allocation: {}, monthly_spend: {}, income_series: {},
+        allocation: {}, monthly_spend: {}, income_series: {},
       } as never;
     }
     if (path.startsWith("/cash_transactions")) return [] as never;
@@ -162,7 +162,7 @@ describe("Settings → Household → members", () => {
     renderApp({ initialPath: "/settings#topic=household", initialToken: "tok" });
 
     expect(await screen.findByText("Partner")).toBeInTheDocument();
-    fireEvent.click(screen.getByTitle("Remove"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove member" }));
 
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Remove partner@y.com?")).toBeInTheDocument();
@@ -178,7 +178,7 @@ describe("Settings → Household → members", () => {
     renderApp({ initialPath: "/settings#topic=household", initialToken: "tok" });
 
     expect(await screen.findByText("Partner")).toBeInTheDocument();
-    fireEvent.click(screen.getByTitle("Remove"));
+    fireEvent.click(screen.getByRole("button", { name: "Remove member" }));
 
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
@@ -191,7 +191,7 @@ describe("Settings → Household → members", () => {
     withMembers();
     renderApp({ initialPath: "/settings#topic=household", initialToken: "tok" });
 
-    fireEvent.click(await screen.findByTitle("Leave household"));
+    fireEvent.click(await screen.findByRole("button", { name: "Leave household" }));
 
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Leave household?")).toBeInTheDocument();
@@ -281,15 +281,13 @@ describe("HouseholdSwitcher → POST /auth/switch_household", () => {
       household: { id: "h2", name: "Other House", role: "member" },
     } as never);
 
-    // The switcher lives in the page header (HeaderActions) — use a page
-    // whose header always renders (the dashboard shows a bare welcome hero
-    // when there are no transactions).
+    // The switcher lives in the account menu in the sidebar's dock.
     const { client } = renderApp({ initialPath: "/transactions", initialToken: "tok" });
     const clearSpy = vi.spyOn(client, "clear");
 
-    // Open the switcher (button labeled with the active household's name)
+    // Open the account menu
     const user = userEvent.setup();
-    await user.click(await screen.findByRole("button", { name: /Home House/i }));
+    await user.click(await screen.findByRole("button", { name: /^Account:/ }));
 
     // Pick the other household
     await user.click(await screen.findByRole("menuitem", { name: /Other House/ }));
@@ -313,10 +311,9 @@ describe("HouseholdSwitcher → POST /auth/switch_household", () => {
 
     renderApp({ initialPath: "/transactions", initialToken: "tok" });
 
-    // Switcher returns null with <2 households. The button labeled with the
-    // active household name should NOT appear in the header.
-    await waitFor(() => {
-      expect(screen.queryByRole("button", { name: "Home House" })).toBeNull();
-    });
+    // With one household the account menu has no switcher in it.
+    await userEvent.setup().click(await screen.findByRole("button", { name: /^Account:/ }));
+    expect(await screen.findByRole("menuitem", { name: /Sign out/ })).toBeInTheDocument();
+    expect(screen.queryByText("Switch household")).toBeNull();
   });
 });

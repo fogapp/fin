@@ -20,7 +20,9 @@ import { CompanyDialog } from "./equity/CompanyDialog";
 import { GrantDialog } from "./equity/GrantDialog";
 import { EventDialog } from "./equity/EventDialog";
 import { FmvDialog } from "./equity/FmvDialog";
-import { GrantRow } from "./equity/GrantRow";
+import { GrantDetail } from "./equity/GrantDetail";
+import { grantColumns } from "./equity/grantColumns";
+import { DataTable } from "@/fog-ui/fog/data-table";
 import { ExercisePlannerDialog } from "./equity/ExercisePlannerDialog";
 import type { EquityCompany, EquityGrant } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
@@ -330,29 +332,22 @@ function CompanyCard({ company: c, whatIf, onWhatIfChange, onEdit, onAddGrant, o
           className="py-8"
         />
       ) : (
-        <>
-          <div className="grid grid-cols-[auto_minmax(0,1.5fr)_1fr_1fr_1fr_1.2fr] gap-3 border-b px-4 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            <span className="w-3.5" />
-            <span>Grant</span>
-            <span>Shares</span>
-            <span>Vested</span>
-            <span>Strike</span>
-            <span className="text-right">Value{whatIfPrice != null && ` @ ${formatCurrency(whatIfPrice)}`}</span>
-          </div>
-          <div className="divide-y">
-            {c.grants.map((g) => (
-              <GrantRow
-                key={g.id}
-                grant={g}
-                company={c}
-                whatIfPrice={whatIfPrice}
-                onEdit={() => onEditGrant(g)}
-                onRecordEvent={() => onRecordEvent(g)}
-                onPlanExercise={() => onPlanExercise(g)}
-              />
-            ))}
-          </div>
-        </>
+        <DataTable
+          caption={`${c.name} grants`}
+          columns={grantColumns(whatIfPrice)}
+          rows={c.grants}
+          rowKey={(g) => g.id}
+          fixed
+          detail={(g) => (
+            <GrantDetail
+              grant={g}
+              company={c}
+              onEdit={() => onEditGrant(g)}
+              onRecordEvent={() => onRecordEvent(g)}
+              onPlanExercise={() => onPlanExercise(g)}
+            />
+          )}
+        />
       )}
     </section>
   );

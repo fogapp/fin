@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { api } from "./client";
 import { keys } from "./keys";
-import type { InstanceSettings, DashboardData, SavedReport, ReviewData, NetWorthData, NetWorthProjectionData, NetWorthRange, CashflowSankeyData, ApiToken, FogConnection, WebauthnCredential, BackupOverview, CoinbaseConfiguration, CoinMarketCapConfiguration, AlphaVantageConfiguration, TiingoConfiguration, RentcastConfiguration, OfficeConfiguration, OfficeDataset, OfficeSheetExport, OfficeSpreadsheet, OfficeSpreadsheetPreview, SpreadsheetFormat, RealEstateIndex, RealEstatePropertyDetail, AlchemyConfiguration, AlchemyWallet, CoinbaseAccount, PlaidConfiguration, PlaidItem, AccountWithStats, Broker, CashTransaction, CategorySummary, CategoryDetail, MerchantSummary, MerchantDetail, TagWithStats, TagDetail, SavedView, BuysData, SellsData, DividendsData, PortfolioData, InvestmentTransaction, SecurityDetail, SecuritySummary, TickerSearchResult, CandleData, CandleRange, MarketSummaryData, PortfolioPerformanceData, CashflowData, SpendBreakdownData, SubscriptionsData, SubscriptionDetail, SubscriptionsCalendarData, UpcomingCharge, ActivityData, TransferCandidate, BenchmarkEntry, BenchmarkMeta, TransferSearchResult, SimilarTransactions, TransactionContext, SearchResults, NewsArticle, Household, HouseholdMember, HouseholdInvite, Me, CostBasisData, InvestmentLot, Issue, SecurityConversion, SecurityConversionStatus, Loan, LoanDetail, LoanTransaction, CryptoData, WorkflowSummary, WorkflowDetail, WorkflowCatalog, WorkflowRunsResponse, WorkflowRunGroupsResponse, WorkflowRunDetail, NotificationsResponse, ActivityResponse, ActivityGroupsResponse, ActivityTraceResponse, SystemHealth, BudgetData, BudgetCalendarData, EquitySummary, TaxProfile, TaxReport, StatsIndexData, StatDetailData } from "./types";
+import type { FeesData, InstanceSettings, DashboardData, DashboardPortfolioChart, SavedReport, ReviewData, NetWorthData, NetWorthRange, CashflowSankeyData, ApiToken, FogConnection, WebauthnCredential, BackupOverview, CoinbaseConfiguration, CoinMarketCapConfiguration, AlphaVantageConfiguration, TiingoConfiguration, RentcastConfiguration, OfficeConfiguration, OfficeDataset, OfficeSheetExport, OfficeSpreadsheet, OfficeSpreadsheetPreview, SpreadsheetFormat, RealEstateIndex, RealEstatePropertyDetail, AlchemyConfiguration, AlchemyWallet, CoinbaseAccount, PlaidConfiguration, PlaidItem, AccountGroup, AccountWithStats, Broker, CashTransaction, CategorySummary, CategoryDetail, MerchantSummary, MerchantDetail, TagWithStats, TagDetail, SavedView, BuysData, SellsData, DividendsData, PortfolioData, InvestmentTransaction, SecurityDetail, SecurityHolding, SecuritySummary, TickerSearchResults, MarketHealth, CandleData, CandleRange, MarketSummaryData, PortfolioPerformanceData, CashflowData, SpendBreakdownData, SubscriptionsData, SubscriptionDetail, SubscriptionsCalendarData, UpcomingCharge, ActivityData, TransferCandidate, BenchmarkEntry, BenchmarkMeta, TransferSearchResult, SimilarTransactions, TransactionContext, SearchResults, NewsArticle, Household, HouseholdMember, HouseholdInvite, Me, CostBasisData, AllocationData, RebalancePlan, InvestmentLot, Issue, SecurityConversion, SecurityConversionStatus, Loan, LoanDetail, LoanTransaction, CryptoData, WorkflowSummary, WorkflowDetail, WorkflowCatalog, WorkflowRunsResponse, WorkflowRunGroupsResponse, WorkflowRunDetail, NotificationsResponse, ActivityResponse, ActivityGroupsResponse, ActivityTraceResponse, SystemHealth, BudgetData, BudgetCalendarData, EquitySummary, TaxProfile, TaxReport, StatsIndexData, StatDetailData, RetirementProjection, SavingsGoal } from "./types";
 
 export interface DateRange {
   from?: string;
@@ -21,6 +21,14 @@ const withLimit = (qs: string, limit?: number) =>
   limit === undefined ? qs : `${qs}${qs ? "&" : "?"}limit=${limit}`;
 
 const rangeKey = (range?: DateRange) => ({ from: range?.from ?? null, to: range?.to ?? null });
+
+/** Appends `account_group_id` (an account group's scope) to a query string. */
+const withGroup = (qs: string, groupId?: string | null) =>
+  groupId ? `${qs}${qs ? "&" : "?"}account_group_id=${encodeURIComponent(groupId)}` : qs;
+
+/** The group as a key segment — absent entirely when unscoped, so the
+ *  household-wide keys stay what they were. */
+const groupKey = (groupId?: string | null) => (groupId ? [{ account_group_id: groupId }] : []);
 
 /** Date window plus the cashflow endpoints' optional account/tag/category/
  *  merchant scoping and the sankey's spend dimension. */
@@ -57,6 +65,9 @@ const scopeKey = (scope?: CashflowScope) => ({
   dimension: scope?.dimension ?? null,
 });
 
+/** How often open market views re-ask for prices. */
+const MARKET_REFETCH_MS = 2 * 60 * 1000;
+
 export const queries = {
   preferences: () => queryOptions({
     queryKey: keys.preferences,
@@ -69,24 +80,24 @@ export const queries = {
     queryFn: () => api.get<DashboardData>(`/dashboard${brokerId ? `?broker_id=${brokerId}` : ""}`),
   }),
 
+  /** The portfolio's daily value over the trailing year. Apart from
+   *  dashboard() because it is by far the slowest part to compute, and only
+   *  the Portfolio Value widget draws it. Keyed under keys.dashboard so
+   *  whatever invalidates the dashboard refreshes it too. */
+  dashboardPortfolioChart: (brokerId?: number) => queryOptions({
+    queryKey: [...keys.dashboard, "portfolio_chart", brokerId],
+    queryFn: () =>
+      api.get<DashboardPortfolioChart>(`/dashboard/portfolio_chart${brokerId ? `?broker_id=${brokerId}` : ""}`),
+  }),
+
   /** A named range, or an explicit window (any timeframe button). With no
    *  `from`, "all" asks for everything on record. */
-  netWorth: (window: NetWorthRange | DateRange) => {
-    const qs = typeof window === "string" ? `?range=${window}` : window.from ? rangeQS(window) : "?range=all";
+  netWorth: (window: NetWorthRange | DateRange, accountGroupId?: string | null) => {
+    const base = typeof window === "string" ? `?range=${window}` : window.from ? rangeQS(window) : "?range=all";
+    const qs = withGroup(base, accountGroupId);
     return queryOptions({
       queryKey: [...keys.netWorth, qs],
       queryFn: () => api.get<NetWorthData>(`/net_worth${qs}`),
-      staleTime: 5 * 60 * 1000,
-    });
-  },
-
-  netWorthProjection: (opts: { years: number; growth?: string; monthly?: string }) => {
-    const params = new URLSearchParams({ years: String(opts.years) });
-    if (opts.growth) params.set("growth", opts.growth);
-    if (opts.monthly) params.set("monthly", opts.monthly);
-    return queryOptions({
-      queryKey: [...keys.netWorth, "projection", opts.years, opts.growth ?? null, opts.monthly ?? null],
-      queryFn: () => api.get<NetWorthProjectionData>(`/net_worth/projection?${params.toString()}`),
       staleTime: 5 * 60 * 1000,
     });
   },
@@ -307,6 +318,11 @@ export const queries = {
     refetchOnWindowFocus: false,
   }),
 
+  accountGroups: () => queryOptions({
+    queryKey: keys.accountGroups,
+    queryFn: () => api.get<AccountGroup[]>("/account_groups"),
+  }),
+
   accounts: () => queryOptions({
     queryKey: keys.accounts,
     queryFn: () => api.get<AccountWithStats[]>("/accounts"),
@@ -386,6 +402,11 @@ export const queries = {
     queryFn: () => api.get<InvestmentTransaction[]>("/investment_transactions?limit=all"),
   }),
 
+  securityInvestmentTransactions: (securityId: string) => queryOptions({
+    queryKey: [...keys.investmentTransactions, "security", securityId],
+    queryFn: () => api.get<InvestmentTransaction[]>(`/investment_transactions?security_id=${securityId}&limit=all`),
+  }),
+
   accountInvestmentTransactions: (accountId: string) => queryOptions({
     queryKey: [...keys.investmentTransactions, "account", accountId],
     queryFn: () => api.get<InvestmentTransaction[]>(`/investment_transactions?account_id=${accountId}`),
@@ -462,6 +483,11 @@ export const queries = {
     queryFn: () => api.get<CashflowSankeyData>(`/cashflow/sankey${scopeQS(scope)}`),
     staleTime: 5 * 60 * 1000,
   }),
+  fees: (range?: DateRange) => queryOptions({
+    queryKey: [...keys.fees, rangeKey(range)],
+    queryFn: () => api.get<FeesData>(`/fees${rangeQS(range)}`),
+    staleTime: 60 * 1000,
+  }),
   subscriptions: (status: string = "active") => queryOptions({
     queryKey: [...keys.subscriptions, "list", status],
     queryFn: () => api.get<SubscriptionsData>(`/subscriptions?status=${status}`),
@@ -482,47 +508,87 @@ export const queries = {
     staleTime: 60 * 1000,
   }),
   cashflowActivity: () => queryOptions({ queryKey: [...keys.cashflow, "activity"], queryFn: () => api.get<ActivityData>("/cashflow/activity"), staleTime: 5 * 60 * 1000 }),
-  portfolio: () => queryOptions({ queryKey: keys.portfolio, queryFn: () => api.get<PortfolioData>("/portfolio"), staleTime: 5 * 60 * 1000 }),
+  portfolio: (accountGroupId?: string | null) => queryOptions({
+    queryKey: [...keys.portfolio, ...groupKey(accountGroupId)],
+    queryFn: () => api.get<PortfolioData>(`/portfolio${withGroup("", accountGroupId)}`),
+    staleTime: 5 * 60 * 1000,
+  }),
+  allocation: () => queryOptions({ queryKey: keys.allocation, queryFn: () => api.get<AllocationData>("/allocation") }),
+  /** The rebalance suggestion; `newCash` (dollars, ≥ 0) is bought before anything is sold. */
+  rebalancePlan: (newCash = 0) => queryOptions({
+    queryKey: [...keys.allocation, "plan", newCash],
+    queryFn: () => api.get<RebalancePlan>(newCash > 0 ? `/allocation/plan?new_cash=${newCash}` : "/allocation/plan"),
+  }),
   costBasis: () => queryOptions({ queryKey: keys.costBasis, queryFn: () => api.get<CostBasisData>("/cost_basis") }),
   investmentLots: (securityId: string) => queryOptions({
     queryKey: [...keys.investmentLots, securityId],
     queryFn: () => api.get<InvestmentLot[]>(`/investment_lots?security_id=${securityId}`),
   }),
-  securities: () => queryOptions({ queryKey: keys.securities, queryFn: () => api.get<SecuritySummary[]>("/market"), staleTime: 5 * 60 * 1000 }),
+  // Prices move while the page is open: quotes are polled server-side every
+  // 15 minutes, and the payload's ETag turns an unchanged refetch into a 304.
+  securities: () => queryOptions({
+    queryKey: keys.securities,
+    queryFn: () => api.get<SecuritySummary[]>("/market"),
+    staleTime: 60 * 1000,
+    refetchInterval: MARKET_REFETCH_MS,
+  }),
   securitySearch: (q: string) => queryOptions({
     queryKey: [...keys.securitySearch, q],
     queryFn: ({ signal }: { signal?: AbortSignal }) =>
-      api.get<{ results: TickerSearchResult[] }>(`/market/search?q=${encodeURIComponent(q)}`, { signal }),
-    staleTime: 10 * 60 * 1000,
+      api.get<TickerSearchResults>(`/market/search?q=${encodeURIComponent(q)}`, { signal }),
+    // Only a real answer is worth keeping: a rate-limited or failed lookup
+    // should be asked again the next time the query is typed.
+    staleTime: (query) => (query.state.data?.status === "ok" ? 10 * 60 * 1000 : 0),
   }),
-  security: (ticker: string) => queryOptions({ queryKey: [...keys.securities, ticker], queryFn: () => api.get<SecurityDetail>(`/market/${ticker}`) }),
-  securityNews: (ticker: string) => queryOptions({ queryKey: [...keys.securities, ticker, "news"], queryFn: () => api.get<NewsArticle[]>(`/market/${ticker}/news`) }),
+  // Tickers are path segments and can carry characters a URL treats
+  // specially; the server reads the whole segment (BRK.B included) as the id.
+  security: (ticker: string) => queryOptions({ queryKey: [...keys.securities, ticker], queryFn: () => api.get<SecurityDetail>(`/market/${encodeURIComponent(ticker)}`) }),
+  securityNews: (ticker: string) => queryOptions({ queryKey: [...keys.securities, ticker, "news"], queryFn: () => api.get<NewsArticle[]>(`/market/${encodeURIComponent(ticker)}/news`) }),
+  // Under keys.securities, so whatever refreshes a security's page (a price
+  // sync, a new transaction) refreshes its holding too.
+  securityHolding: (ticker: string) => queryOptions({
+    queryKey: [...keys.securities, ticker, "holding"],
+    queryFn: () => api.get<SecurityHolding>(`/market/${encodeURIComponent(ticker)}/holding`),
+  }),
   securityCandles: (ticker: string, range: CandleRange) => queryOptions({
     queryKey: [...keys.securities, ticker, "candles", range],
-    queryFn: () => api.get<CandleData>(`/market/${ticker}/candles?range=${range}`),
+    queryFn: () => api.get<CandleData>(`/market/${encodeURIComponent(ticker)}/candles?range=${range}`),
     staleTime: 5 * 60 * 1000,
   }),
   marketSummary: () => queryOptions({
     queryKey: keys.marketSummary,
     queryFn: () => api.get<MarketSummaryData>("/market/summary"),
-    staleTime: 5 * 60 * 1000,
+    staleTime: 60 * 1000,
+    refetchInterval: MARKET_REFETCH_MS,
   }),
-  portfolioPerformance: (from?: string) => queryOptions({
-    queryKey: [...keys.portfolio, "performance", from ?? "1y"],
-    queryFn: () => api.get<PortfolioPerformanceData>(`/portfolio/performance${from ? `?from=${from}` : ""}`),
-    staleTime: 5 * 60 * 1000,
+  marketHealth: () => queryOptions({
+    queryKey: keys.marketHealth,
+    queryFn: () => api.get<MarketHealth>("/market/health"),
   }),
+  // `benchmarks` adds each ticker's return and risk over the same window;
+  // `accountGroupId` narrows the portfolio side to that group's accounts.
+  portfolioPerformance: (from?: string, benchmarks: string[] = [], accountGroupId?: string | null) => {
+    const qs = new URLSearchParams();
+    if (from) qs.set("from", from);
+    if (benchmarks.length > 0) qs.set("benchmarks", benchmarks.join(","));
+    const query = qs.toString();
+    return queryOptions({
+      queryKey: [...keys.portfolio, "performance", from ?? "1y", ...(benchmarks.length > 0 ? [benchmarks.join(",")] : []), ...groupKey(accountGroupId)],
+      queryFn: () => api.get<PortfolioPerformanceData>(`/portfolio/performance${withGroup(query ? `?${query}` : "", accountGroupId)}`),
+      staleTime: 5 * 60 * 1000,
+    });
+  },
   buys: (range?: DateRange) => queryOptions({ queryKey: [...keys.buys, rangeKey(range)], queryFn: () => api.get<BuysData>(`/buys${rangeQS(range)}`), staleTime: 5 * 60 * 1000 }),
   // `limit` bounds the serialized transactions array (the totals/series are
   // unaffected) — summary consumers pass 1 instead of shipping 500 rows.
-  sells: (range?: DateRange, opts?: { limit?: number }) => queryOptions({
-    queryKey: [...keys.sells, rangeKey(range), opts?.limit ?? null],
-    queryFn: () => api.get<SellsData>(`/sells${withLimit(rangeQS(range), opts?.limit)}`),
+  sells: (range?: DateRange, opts?: { limit?: number; accountGroupId?: string | null }) => queryOptions({
+    queryKey: [...keys.sells, rangeKey(range), opts?.limit ?? null, ...groupKey(opts?.accountGroupId)],
+    queryFn: () => api.get<SellsData>(`/sells${withGroup(withLimit(rangeQS(range), opts?.limit), opts?.accountGroupId)}`),
     staleTime: 5 * 60 * 1000,
   }),
-  dividends: (range?: DateRange, opts?: { limit?: number }) => queryOptions({
-    queryKey: [...keys.dividends, rangeKey(range), opts?.limit ?? null],
-    queryFn: () => api.get<DividendsData>(`/dividends${withLimit(rangeQS(range), opts?.limit)}`),
+  dividends: (range?: DateRange, opts?: { limit?: number; accountGroupId?: string | null }) => queryOptions({
+    queryKey: [...keys.dividends, rangeKey(range), opts?.limit ?? null, ...groupKey(opts?.accountGroupId)],
+    queryFn: () => api.get<DividendsData>(`/dividends${withGroup(withLimit(rangeQS(range), opts?.limit), opts?.accountGroupId)}`),
     staleTime: 5 * 60 * 1000,
   }),
   crypto: (range?: DateRange) => queryOptions({ queryKey: [...keys.crypto, rangeKey(range)], queryFn: () => api.get<CryptoData>(`/crypto${rangeQS(range)}`), staleTime: 5 * 60 * 1000 }),
@@ -705,5 +771,15 @@ export const queries = {
   taxReport: (year: number) => queryOptions({
     queryKey: [...keys.taxReport, year],
     queryFn: () => api.get<TaxReport>(`/tax/report?year=${year}`),
+  }),
+
+  retirement: () => queryOptions({
+    queryKey: keys.retirement,
+    queryFn: () => api.get<RetirementProjection>("/planning/retirement"),
+  }),
+
+  savingsGoals: () => queryOptions({
+    queryKey: keys.savingsGoals,
+    queryFn: () => api.get<SavingsGoal[]>("/planning/goals"),
   }),
 };

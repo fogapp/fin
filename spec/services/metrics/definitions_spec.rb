@@ -96,4 +96,47 @@ RSpec.describe "Metrics definitions" do
       expect(series[last_month]).to eq(12.5)
     end
   end
+
+  describe Metrics::Definitions::PortfolioMaxDrawdown do
+    it "stores each month's trailing-year drawdown in percent" do
+      security = create(:security, ticker: "DDN")
+      start = Date.current - 60
+      create(:investment_transaction,
+             account: create(:account), security: security,
+             transaction_type: create(:transaction_type, :purchase),
+             trade_date: start, quantity: 10, price_usd: 100, amount_usd: 1000, cost_usd: 1000)
+      # Flat at 100, one day at 75, then back: a 25% drawdown, recovered.
+      (0..60).each do |i|
+        close = i == 30 ? 75.0 : 100.0
+        create(:market_price, security: security, date: start + i, close: close, adjusted_close: close)
+      end
+
+      series = described_class.new.series(from: this_month, to: Date.current)
+      expect(series.keys).to eq([ this_month ])
+      expect(series[this_month]).to eq(-25.0)
+    end
+
+    it "is nil for months without portfolio history" do
+      series = described_class.new.series(from: last_month, to: Date.current)
+      expect(series).to eq(last_month => nil, this_month => nil)
+    end
+  end
+
+  describe Metrics::Definitions::PortfolioVolatility do
+    it "annualizes the trailing year's trading-day returns" do
+      security = create(:security, ticker: "VOL")
+      start = Date.current - 60
+      create(:investment_transaction,
+             account: create(:account), security: security,
+             transaction_type: create(:transaction_type, :purchase),
+             trade_date: start, quantity: 10, price_usd: 100, amount_usd: 1000, cost_usd: 1000)
+      (0..60).each do |i|
+        close = i.even? ? 100.0 : 101.0
+        create(:market_price, security: security, date: start + i, close: close, adjusted_close: close)
+      end
+
+      series = described_class.new.series(from: this_month, to: Date.current)
+      expect(series[this_month]).to be > 0
+    end
+  end
 end

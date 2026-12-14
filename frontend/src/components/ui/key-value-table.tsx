@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/fog-ui/fog/table";
 
 export interface KeyValueRow {
   key: string;
@@ -12,10 +13,11 @@ export interface KeyValueRow {
 }
 
 /**
- * Two-column label/value table for sidebar rails ("Top Categories", "By Account", etc).
- * Owns the truncation contract (`max-w-0 w-full` on the label cell + `truncate` on its
- * content, `whitespace-nowrap` on the value cell) so long labels ellipsize instead of
- * either collapsing to a couple characters or pushing values outside the card.
+ * Two-column label/value table for sidebar rails ("Top Categories", "By Account", etc),
+ * on fog-ui's table parts. Owns the truncation contract (`max-w-0 w-full` on the label
+ * cell + `truncate` on its content, `whitespace-nowrap` on the value cell) so long labels
+ * ellipsize instead of either collapsing to a couple characters or pushing values
+ * outside the card.
  */
 export function KeyValueTable({ rows, header, mutedLabels = false, className }: {
   rows: KeyValueRow[];
@@ -27,20 +29,20 @@ export function KeyValueTable({ rows, header, mutedLabels = false, className }: 
   return (
     <Card className={cn("overflow-hidden", className)}>
       <CardContent className="p-0">
-        <table className="w-full text-sm">
+        <Table scroll={false}>
           {header && (
-            <thead>
-              <tr className="border-b text-xs text-muted-foreground">
-                <th className="px-4 py-2.5 text-left font-medium">{header.label}</th>
-                <th className="px-4 py-2.5 text-right font-medium">{header.value}</th>
-              </tr>
-            </thead>
+            <TableHeader>
+              <TableRow hover={false}>
+                <TableHead scope="col">{header.label}</TableHead>
+                <TableHead scope="col" className="text-right">{header.value}</TableHead>
+              </TableRow>
+            </TableHeader>
           )}
-          <tbody className="divide-y">
+          <TableBody>
             {rows.map((row) => (
-              <tr key={row.key}>
-                <td
-                  className={cn("max-w-0 w-full px-4 py-2.5", mutedLabels && "text-muted-foreground")}
+              <TableRow key={row.key} hover={false}>
+                <TableCell
+                  className={cn("max-w-0 w-full", mutedLabels && "text-muted-foreground")}
                   title={typeof row.label === "string" ? row.label : undefined}
                 >
                   {row.dotColor ? (
@@ -53,14 +55,14 @@ export function KeyValueTable({ rows, header, mutedLabels = false, className }: 
                   ) : (
                     row.label
                   )}
-                </td>
-                <td className={cn("px-4 py-2.5 text-right tabular-nums whitespace-nowrap", row.valueClassName)}>
+                </TableCell>
+                <TableCell className={cn("text-right tabular-nums whitespace-nowrap", row.valueClassName)}>
                   {row.value}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </CardContent>
     </Card>
   );

@@ -76,11 +76,35 @@ RSpec.describe "Backups", type: :request do
 
     post "Mint a short-lived download URL for a completed backup" do
       tags "Backups"
+      consumes "application/json"
       produces "application/json"
+      description "With a passphrase, the URL serves a copy encrypted under it (INSTALL.md, \"Encrypted downloads\"). " \
+                  "The passphrase travels only in this body and is not kept."
+      parameter name: :body, in: :body, required: false, schema: { "$ref" => "#/components/schemas/BackupDownloadRequest" }
+
+      let(:body) { {} }
 
       response "200", "download URL" do
         schema "$ref" => "#/components/schemas/BackupDownload"
         let(:id) { stage_completed_backup }
+        run_test! do |response|
+          expect(response.parsed_body["encrypted"]).to be(false)
+        end
+      end
+
+      response "200", "download URL for a passphrase-encrypted copy" do
+        schema "$ref" => "#/components/schemas/BackupDownload"
+        let(:id) { stage_completed_backup }
+        let(:body) { { passphrase: "a long household passphrase" } }
+        run_test! do |response|
+          expect(response.parsed_body["encrypted"]).to be(true)
+        end
+      end
+
+      response "422", "passphrase too short" do
+        schema "$ref" => "#/components/schemas/Error"
+        let(:id) { stage_completed_backup }
+        let(:body) { { passphrase: "short" } }
         run_test!
       end
 
@@ -102,7 +126,7 @@ RSpec.describe "Backups", type: :request do
       produces "application/x-tar"
       security []
 
-      response "200", "the fog-backup/2 artifact" do
+      response "200", "the fog-backup/2 artifact, or its passphrase-encrypted copy when the ticket names one" do
         let(:id)     { stage_completed_backup }
         let(:ticket) { Rails.application.message_verifier(:backup_download).generate({ "job" => id }, expires_in: 1.minute) }
         run_test! do |response|

@@ -10,7 +10,8 @@ class ApiToken < ApplicationRecord
   # whatever its user can do in the household. Read answers GET and HEAD and
   # the read-only MCP tools only (ApiTokenAuthentication enforces it), for a
   # credential that shows the household's money to another app without
-  # being able to move it.
+  # being able to move it. Filing is read plus one thing: attaching links to
+  # transactions as its app, and removing the links that app attached.
   class Scope < T::Enum
     extend T::Sig
 
@@ -19,10 +20,16 @@ class ApiToken < ApplicationRecord
     enums do
       Full = new("full")
       Read = new("read")
+      Filing = new("filing")
     end
   end
 
   typed_enum :scope, Scope
+
+  # The fog app a token was minted for; a person's own tokens have none. A
+  # filing token acts as its app, so it cannot exist without one.
+  validates :app, format: { with: TransactionLink::APP_FORMAT, message: "is not an app name" }, allow_nil: true
+  validates :app, presence: true, if: :filing?
 
   before_validation :generate_token, on: :create
 
@@ -53,6 +60,22 @@ class ApiToken < ApplicationRecord
   sig { returns(T::Boolean) }
   def read_only?
     scope == Scope::Read
+  end
+
+  sig { returns(T::Boolean) }
+  def filing?
+    scope == Scope::Filing
+  end
+
+  # Whether this token may remove a transaction link: a filing token only
+  # the links its own app left, any other token that can write at all.
+  sig { params(link: TransactionLink).returns(T::Boolean) }
+  def may_remove_link?(link)
+    return false if read_only?
+    return true unless filing?
+
+    mine = app
+    !mine.nil? && link.source_app == mine
   end
 
   # A one-time code the console exchanges for this session's token. The

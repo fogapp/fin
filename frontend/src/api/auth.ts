@@ -157,8 +157,3 @@ export async function fetchInvitePreview(code: string): Promise<InvitePreview> {
 export function fetchSetupStatus(): Promise<SetupStatus> {
   return api.get<SetupStatus>("/setup");
 }
-
-/** Where "Sign in with fog" goes: the server starts the OpenID flow. */
-export function fogSigninUrl(returnTo = "/"): string {
-  return `/auth/oidc/start?return_to=${encodeURIComponent(returnTo)}`;
-}

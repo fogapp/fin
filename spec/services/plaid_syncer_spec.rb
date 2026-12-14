@@ -30,6 +30,7 @@ RSpec.describe PlaidSyncer do
       amount:         overrides.fetch(:amount, 15.99),
       date:           overrides.fetch(:date, Date.current),
       authorized_date: overrides.fetch(:authorized_date, nil),
+      pending:        overrides.fetch(:pending, false),
       pending_transaction_id: overrides.fetch(:pending_transaction_id, nil),
       personal_finance_category: overrides.fetch(:pfc, nil)
     )
@@ -178,6 +179,38 @@ RSpec.describe PlaidSyncer do
   end
 
   describe "#call — pending→posted settlement" do
+    it "marks a row pending while Plaid says it is, and posted once it settles onto the same row" do
+      allow(client).to receive(:sync_transactions).and_return(
+        sync_response(added: [ plaid_txn(transaction_id: "pending-9", pending: true) ])
+      )
+      syncer.call
+      row = CashTransaction.find_by!(source_row_hash: "pending-9")
+      expect(row.pending).to be(true)
+      expect(row).not_to be_posted
+      row.update_columns(updated_at: 1.day.ago)
+
+      allow(client).to receive(:sync_transactions).and_return(
+        sync_response(added: [ plaid_txn(transaction_id: "posted-9", pending_transaction_id: "pending-9") ],
+                      removed: [ plaid_txn(transaction_id: "pending-9") ])
+      )
+      expect { syncer.call }.to change { row.reload.updated_at }
+      expect(row).to have_attributes(source_row_hash: "posted-9", pending: false)
+      expect(row).to be_posted
+    end
+
+    it "stores a posted transaction as posted, and follows a modified event's word" do
+      allow(client).to receive(:sync_transactions).and_return(sync_response(added: [ plaid_txn(transaction_id: "p-1") ]))
+      syncer.call
+      row = CashTransaction.find_by!(source_row_hash: "p-1")
+      expect(row.pending).to be(false)
+
+      allow(client).to receive(:sync_transactions).and_return(
+        sync_response(modified: [ plaid_txn(transaction_id: "p-1", pending: true) ])
+      )
+      syncer.call
+      expect(row.reload.pending).to be(true)
+    end
+
     it "adopts the pending row instead of destroying and recreating it" do
       merchant = create(:merchant, name: "Corner Store")
       category = create(:category)
@@ -375,6 +408,49 @@ RSpec.describe PlaidSyncer do
       expect { syncer.call }.to change(CashTransaction, :count).by(1)
       expect(existing.reload.source_row_hash).to eq("old-hash")
       expect(CashTransaction.find_by(source_row_hash: "new-plaid-id")).to be_present
+    end
+  end
+
+  # Six fares bought together are six transactions. The reconnect dedup used
+  # to hand every identical transaction the same existing row.
+  describe "#call — content dedup with identical transactions" do
+    def fare(id) = plaid_txn(transaction_id: id, name: "Alaska Airlines", amount: 556.20)
+
+    it "keeps identical transactions in a first sync as separate rows" do
+      allow(client).to receive(:sync_transactions).and_return(sync_response(added: [ fare("a"), fare("b"), fare("c") ]))
+
+      expect { syncer.call }.to change(CashTransaction, :count).by(3)
+      expect(CashTransaction.pluck(:source_row_hash)).to match_array(%w[a b c])
+    end
+
+    it "pairs each re-issued transaction with its own existing row on a reconnect" do
+      2.times do |i|
+        create(:cash_transaction, :credit_card, :sale, account: plaid_account.account, transaction_date: Date.current,
+               amount: -556.20, description: "Alaska Airlines", source_row_hash: "old-#{i}")
+      end
+      allow(client).to receive(:sync_transactions).and_return(sync_response(added: [ fare("new-0"), fare("new-1"), fare("new-2") ]))
+
+      expect { syncer.call }.to change(CashTransaction, :count).by(1)
+      expect(CashTransaction.pluck(:source_row_hash)).to match_array(%w[new-0 new-1 new-2])
+    end
+
+    it "does not hand a pending row that just settled to an identical new transaction" do
+      create(:cash_transaction, :credit_card, :sale, account: plaid_account.account, transaction_date: Date.current,
+             amount: -556.20, description: "Alaska Airlines", source_row_hash: "pending-1", pending: true)
+      settled = plaid_txn(transaction_id: "posted-1", name: "Alaska Airlines", amount: 556.20, pending_transaction_id: "pending-1")
+      allow(client).to receive(:sync_transactions).and_return(sync_response(added: [ settled, fare("other") ]))
+
+      expect { syncer.call }.to change(CashTransaction, :count).by(1)
+      expect(CashTransaction.pluck(:source_row_hash)).to match_array(%w[posted-1 other])
+    end
+
+    it "does not adopt a row a retried first sync already imported under its own id" do
+      create(:cash_transaction, :credit_card, :sale, account: plaid_account.account, transaction_date: Date.current,
+             amount: -556.20, description: "Alaska Airlines", source_row_hash: "a")
+      allow(client).to receive(:sync_transactions).and_return(sync_response(added: [ fare("a"), fare("b") ]))
+
+      expect { syncer.call }.to change(CashTransaction, :count).by(1)
+      expect(CashTransaction.pluck(:source_row_hash)).to match_array(%w[a b])
     end
   end
 
@@ -723,6 +799,97 @@ RSpec.describe PlaidSyncer do
       txn = InvestmentTransaction.last
       expect(txn.transaction_type.code).to eq("FEE")
       expect(txn.amount_usd.to_f).to eq(25.0)
+    end
+
+    # JPMorgan re-issues investment_transaction_id for cash-side rows, so the
+    # trailing 30-day overlap re-imported an advisory fee on every sync.
+    describe "ids Plaid re-issues" do
+      let(:fee) { { amount: 7731.44, name: "ADVISORY FEE FOR THE PERIOD 07-01-2026 TO 09-30-2026", date: Date.current - 3 } }
+
+      it "does not import a row again under a new id" do
+        stub_investment_transactions([ plaid_inv_txn(fee.merge(investment_transaction_id: "first-id")) ])
+        syncer.call
+        stub_investment_transactions([ plaid_inv_txn(fee.merge(investment_transaction_id: "second-id")) ])
+
+        expect { syncer.call }.not_to change(InvestmentTransaction, :count)
+        expect(InvestmentTransaction.pluck(:source_row_hash)).to eq([ "first-id" ])
+      end
+
+      it "does not import it again when the new id also arrives with a security" do
+        security = create(:security, ticker: "0USDPRAA7")
+        stub_investment_transactions([ plaid_inv_txn(fee.merge(investment_transaction_id: "first-id")) ])
+        syncer.call
+        allow_any_instance_of(Plaid::SyncContext).to receive(:build_securities_map).and_return("sec-cash" => security)
+        stub_investment_transactions([ plaid_inv_txn(fee.merge(investment_transaction_id: "second-id", security_id: "sec-cash")) ])
+
+        expect { syncer.call }.not_to change(InvestmentTransaction, :count)
+      end
+
+      it "keeps two identical transactions Plaid reports together as two rows" do
+        stub_investment_transactions([ plaid_inv_txn(fee), plaid_inv_txn(fee) ])
+
+        expect { syncer.call }.to change(InvestmentTransaction, :count).by(2)
+
+        stub_investment_transactions([ plaid_inv_txn(fee), plaid_inv_txn(fee) ])
+        expect { syncer.call }.not_to change(InvestmentTransaction, :count)
+      end
+
+      it "imports a second identical transaction that appears later" do
+        first = plaid_inv_txn(fee)
+        stub_investment_transactions([ first ])
+        syncer.call
+        stub_investment_transactions([ first, plaid_inv_txn(fee) ])
+
+        expect { syncer.call }.to change(InvestmentTransaction, :count).by(1)
+      end
+
+      it "books each transaction once when Plaid reports the whole account twice over" do
+        names = %w[SEA ARM ASML TEVA CNQ]
+        stub_investment_transactions(names.flat_map { |n| 2.times.map { plaid_inv_txn(fee.merge(name: n)) } })
+
+        expect { syncer.call }.to change(InvestmentTransaction, :count).by(5)
+        expect { syncer.call }.not_to change(InvestmentTransaction, :count)
+        expect(Issue.find_by(key: "plaid_doubled_feed:#{plaid_account.account_id}").title).to include("twice")
+      end
+
+      it "passes over a row it cannot read and imports the rest" do
+        unreadable = plaid_inv_txn(fee.merge(date: nil))
+        stub_investment_transactions([ unreadable, plaid_inv_txn(fee) ])
+
+        result = nil
+        expect { result = syncer.call }.to change(InvestmentTransaction, :count).by(1)
+        expect(result.sub_errors.map { |e| e[:scope] }).to eq([ "investment_transaction" ])
+      end
+
+      it "still imports a row that differs in amount or date" do
+        stub_investment_transactions([ plaid_inv_txn(fee) ])
+        syncer.call
+        stub_investment_transactions([ plaid_inv_txn(fee.merge(amount: 1568.70)), plaid_inv_txn(fee.merge(date: Date.current - 4)) ])
+
+        expect { syncer.call }.to change(InvestmentTransaction, :count).by(2)
+      end
+    end
+
+    # A fund's capital gain distribution used to land as a SELL, relieving
+    # the cash from the holding's cost basis and counting it as proceeds.
+    it "files a capital gain distribution as income, not a sale" do
+      security = create(:security, ticker: "VTSAX")
+      position_type = create(:transaction_type, :purchase)
+      create(:investment_transaction, account: plaid_account.account, security: security, transaction_type: position_type,
+             quantity: 10, amount_usd: 1000, cost_usd: 1000, trade_date: Date.current - 30)
+      allow_any_instance_of(Plaid::SyncContext).to receive(:build_securities_map).and_return("sec-1" => security)
+      stub_investment_transactions([
+        plaid_inv_txn(type: "cash", subtype: "long-term capital gain", security_id: "sec-1",
+                      amount: -42.5, quantity: 0.0, name: "LONG-TERM CAP GAIN")
+      ])
+
+      syncer.call
+
+      txn = InvestmentTransaction.find_by!(description: "LONG-TERM CAP GAIN")
+      expect(txn.transaction_type.code).to eq("CGDIST")
+      expect(txn.transaction_type.category).to eq(TransactionType::Category::DIVIDEND)
+      expect(txn.income_usd.to_f).to eq(42.5)
+      expect(Positions::Ledger.totals(account_id: plaid_account.account_id, security_id: security.id).cost).to eq(1000)
     end
   end
 end

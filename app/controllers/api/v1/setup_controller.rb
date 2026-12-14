@@ -27,7 +27,9 @@ module Api
 
       # Stages + preflights the uploaded artifact, arms restore-on-boot, and
       # restarts the app; the entrypoint guard performs the restore before
-      # serving again. Same once-only guard as open registration: after any
+      # serving again. An encrypted artifact needs its `passphrase`; without
+      # it (or with a wrong one) the 422 says `passphrase_required`, and
+      # nothing stays staged. Same once-only guard as open registration: after any
       # user exists this is a 403.
       sig { void }
       def restore
@@ -45,10 +47,13 @@ module Api
           # An instance that configures no RP ID binds passkeys to the host
           # it is reached on — this one. Without it a same-address restore
           # would read as a move, and a real move could not be named.
-          rp_id: request.host
+          rp_id: request.host,
+          # A download encrypted in Settings → Backup (FogBackup::Envelope).
+          passphrase: params[:passphrase].presence&.to_s
         )
         unless preflight.ok?
-          return render json: { errors: preflight.errors, preflight: FogBackup::Serializer.preflight_json(preflight) },
+          return render json: { errors: preflight.errors, passphrase_required: preflight.passphrase_required,
+                                preflight: FogBackup::Serializer.preflight_json(preflight) },
             status: :unprocessable_content
         end
 

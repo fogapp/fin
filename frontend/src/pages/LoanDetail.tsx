@@ -13,7 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Field, FieldError } from "@/components/ui/field";
 import { useConfirm } from "@/components/ui/confirm";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton, SkeletonList } from "@/components/ui/skeleton";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Combobox } from "@/fog-ui/fog/combobox";
 import { ErrorState } from "@/components/PageState";
 import { PageHeader } from "@/components/layout/PageHeader";
 import type { PageAction } from "@/components/layout/PageHeader";
@@ -23,6 +24,7 @@ import { ESCROW_FIELDS, parseOptionalAmount } from "./loans/escrow";
 import { LoanForm } from "./loans/LoanForm";
 import type { EscrowField } from "./loans/escrow";
 import { invalidate, keys } from "@/api/keys";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
 
 export function LoanDetail() {
   const { id } = useParams<{ id: string }>();
@@ -489,12 +491,12 @@ function LinkedPaymentsTable({ loanId }: { loanId: string }) {
 
 function LinkTransactionButton({ loanId }: { loanId: string }) {
   const qc = useQueryClient();
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
+  // The candidates load once the picker is reached for, not with the page.
+  const [wanted, setWanted] = useState(false);
 
   const { data: candidates = [], isLoading } = useQuery({
     ...queries.loanCandidates(loanId),
-    enabled: open,
+    enabled: wanted,
   });
 
   const link = useMutation({
@@ -505,64 +507,52 @@ function LinkTransactionButton({ loanId }: { loanId: string }) {
     },
   });
 
-  const filtered = candidates.filter((t) =>
-    !search || t.description.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const trigger = (
-    <Button
-      variant="ghost"
-      size="xs"
-      onClick={() => setOpen((v) => !v)}
-      className="text-muted-foreground hover:text-foreground"
-    >
-      <Link size={13} />
-      Link payment
-    </Button>
-  );
-
-  if (!open) return trigger;
+  const byId = new Map(candidates.map((t) => [t.id, t]));
 
   return (
-    <div className="relative">
-      {trigger}
-      <div className="absolute right-0 top-full z-20 mt-1 w-96 rounded-xl border bg-card shadow-lg">
-        <div className="border-b px-3 py-2">
-          <input
-            autoFocus
-            aria-label="Search transactions"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search transactions…"
-            className="flex h-7 w-full rounded-lg border-0 bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
-          />
-        </div>
-        <div className="max-h-72 overflow-y-auto">
-          {isLoading && (
-            <SkeletonList rows={3} className="space-y-2 px-4 py-3" rowClassName="h-6" />
-          )}
-          {!isLoading && filtered.length === 0 && (
-            <p className="px-4 py-3 text-xs text-muted-foreground">No matching transactions.</p>
-          )}
-          {filtered.map((t) => (
-            <button
-              key={t.id}
-              onClick={() => { link.mutate(t.id); setOpen(false); setSearch(""); }}
-              disabled={link.isPending}
-              className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left text-sm hover:bg-accent disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
-            >
-              <span className="flex flex-col min-w-0">
+    <span onPointerDownCapture={() => setWanted(true)} onFocusCapture={() => setWanted(true)} onClickCapture={() => setWanted(true)}>
+      <Combobox
+        trigger={
+          <Button variant="ghost" size="xs" aria-label="Link payment" className="text-muted-foreground hover:text-foreground aria-expanded:bg-accent">
+            <Link size={13} />
+            Link payment
+          </Button>
+        }
+        searchPlaceholder="Search transactions…"
+        emptyText="No matching transactions."
+        options={candidates.map((t) => ({ value: t.id, label: t.description }))}
+        loading={isLoading}
+        value={null}
+        onChange={(id) => { if (id) link.mutate(id); }}
+        disabled={link.isPending}
+        renderOption={(o) => {
+          const t = byId.get(o.value);
+          if (!t) return o.label;
+          return (
+            <span className="flex w-full items-center justify-between gap-3">
+              <span className="flex min-w-0 flex-col">
                 <span className="truncate font-medium">{t.description}</span>
                 <span className="text-tiny text-muted-foreground">{formatDate(t.transaction_date)} · {t.account_name}</span>
               </span>
-              <span className="shrink-0 tabular-nums font-medium">{formatCurrency(Math.abs(t.amount))}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
+              <span className="shrink-0 font-medium tabular-nums">{formatCurrency(Math.abs(t.amount))}</span>
+            </span>
+          );
+        }}
+        contentClassName="w-96"
+      />
+    </span>
   );
 }
+
+const SCHEDULE_COLUMNS: Column<AmortizationEntry>[] = [
+  { key: "number", header: "#", numeric: true, cellClassName: "text-xs text-muted-foreground", cell: (row) => row.payment_number },
+  { key: "date", header: "Date", cellClassName: "tabular-nums", cell: (row) => formatDate(row.payment_date) },
+  { key: "payment", header: "Payment", numeric: true, cell: (row) => formatCurrency(row.payment) },
+  { key: "principal", header: "Principal", numeric: true, cell: (row) => formatCurrency(row.principal) },
+  { key: "interest", header: "Interest", numeric: true, cellClassName: "text-muted-foreground", cell: (row) => formatCurrency(row.interest) },
+  { key: "escrow", header: "Escrow", numeric: true, cellClassName: "text-muted-foreground", cell: (row) => formatCurrency(row.escrow) },
+  { key: "balance", header: "Balance", numeric: true, cellClassName: "font-medium", cell: (row) => formatCurrency(row.balance) },
+];
 
 function AmortizationTable({ schedule, paymentsCount }: { loanId: string; schedule: AmortizationEntry[]; paymentsCount: number }) {
   const [expanded, setExpanded] = useState(false);
@@ -578,42 +568,13 @@ function AmortizationTable({ schedule, paymentsCount }: { loanId: string; schedu
       </div>
       <Card>
         <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-xs text-muted-foreground">
-                  <th className="px-4 py-2.5 text-right font-medium">#</th>
-                  <th className="px-4 py-2.5 text-left font-medium">Date</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Payment</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Principal</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Interest</th>
-                  {showEscrow && <th className="px-4 py-2.5 text-right font-medium">Escrow</th>}
-                  <th className="px-4 py-2.5 text-right font-medium">Balance</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {displayedRows.map((row) => {
-                  const isPaid = row.payment_number <= paymentsCount;
-                  return (
-                    <tr
-                      key={row.payment_number}
-                      className={isPaid ? "bg-muted/30 text-muted-foreground" : ""}
-                    >
-                      <td className="px-4 py-2 text-right tabular-nums text-xs text-muted-foreground">{row.payment_number}</td>
-                      <td className="px-4 py-2 tabular-nums">{formatDate(row.payment_date)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{formatCurrency(row.payment)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums">{formatCurrency(row.principal)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{formatCurrency(row.interest)}</td>
-                      {showEscrow && (
-                        <td className="px-4 py-2 text-right tabular-nums text-muted-foreground">{formatCurrency(row.escrow)}</td>
-                      )}
-                      <td className="px-4 py-2 text-right tabular-nums font-medium">{formatCurrency(row.balance)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <DataTable
+            caption="Amortization schedule"
+            columns={showEscrow ? SCHEDULE_COLUMNS : SCHEDULE_COLUMNS.filter((c) => c.key !== "escrow")}
+            rows={displayedRows}
+            rowKey={(row) => String(row.payment_number)}
+            rowClassName={(row) => (row.payment_number <= paymentsCount ? "bg-muted/30 text-muted-foreground" : undefined)}
+          />
           {schedule.length > 24 && (
             <button
               onClick={() => setExpanded((v) => !v)}

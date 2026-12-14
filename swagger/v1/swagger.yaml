@@ -83,6 +83,10 @@ components:
           - checking
           - spreadsheet
           nullable: true
+        preset:
+          type: string
+          nullable: true
+          description: The broker export preset the file was read with (Importers::Presets)
         broker_name:
           type: string
           nullable: true
@@ -102,6 +106,11 @@ components:
         error_log:
           type: string
           nullable: true
+        notes:
+          type: string
+          nullable: true
+          description: Why rows were skipped, one line per reason (already imported,
+            already in the account, supplied by the bank connection)
         started_at:
           type: string
           format: date-time
@@ -118,12 +127,14 @@ components:
       - source_filename
       - status
       - kind
+      - preset
       - broker_name
       - target_account_id
       - imported_count
       - skipped_count
       - error_count
       - error_log
+      - notes
       - started_at
       - finished_at
       - created_at
@@ -163,6 +174,30 @@ components:
           - bank
           - credit_card
           nullable: true
+        preset:
+          type: string
+          nullable: true
+          description: The broker export preset the file reads as — chosen, or the
+            one detected
+        detected_presets:
+          type: array
+          items:
+            type: string
+          description: Every preset whose header the file has; more than one means
+            pick
+        presets:
+          type: array
+          description: The broker presets a file can be read with
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              label:
+                type: string
+            required:
+            - key
+            - label
         columns:
           type: array
           items:
@@ -241,6 +276,9 @@ components:
       - suggestions
       - problems
       - sample
+      - preset
+      - detected_presets
+      - presets
     SpreadsheetFormat:
       type: object
       properties:
@@ -297,8 +335,14 @@ components:
           enum:
           - full
           - read
+          - filing
           description: full does whatever its user can; read answers GET, HEAD and
-            the MCP tools only
+            the MCP tools only; filing is read plus attaching links to transactions
+            and removing its own
+        app:
+          type: string
+          nullable: true
+          description: The fog app the token was minted for; null for a person's own
         last_used_at:
           type: string
           format: date-time
@@ -314,6 +358,7 @@ components:
       - id
       - name
       - scope
+      - app
       - last_used_at
       - expires_at
       - created_at
@@ -442,6 +487,516 @@ components:
       - expires_at
       - created_at
       - household
+    AllocationData:
+      type: object
+      description: The household's target mix and each asset class's drift from it.
+        Classes are the position snapshots' asset classes, as the dashboard's allocation
+        widget groups them (blank reads "Other"); the universe is the portfolio's
+        current positions, so bank cash and real estate are not included.
+      properties:
+        as_of_date:
+          type: string
+          nullable: true
+        total_value:
+          type: number
+        targets_set:
+          type: boolean
+        drift_band_pct:
+          type: number
+          description: Tolerance band in percentage points, absolute
+        targets:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AllocationTargetEntry"
+        classes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AllocationClass"
+        out_of_band_count:
+          type: integer
+      required:
+      - as_of_date
+      - total_value
+      - targets_set
+      - drift_band_pct
+      - targets
+      - classes
+      - out_of_band_count
+    AllocationTargetEntry:
+      type: object
+      properties:
+        asset_class:
+          type: string
+        target_pct:
+          type: number
+      required:
+      - asset_class
+      - target_pct
+    AllocationClass:
+      type: object
+      properties:
+        asset_class:
+          type: string
+        value:
+          type: number
+        current_pct:
+          type: number
+        target_pct:
+          type: number
+          nullable: true
+          description: Null until targets are set; 0 for a held class with no target
+        drift_pct:
+          type: number
+          nullable: true
+          description: Current minus target, in percentage points
+        drift_value:
+          type: number
+          nullable: true
+          description: Dollars over (+) or under (−) target
+        out_of_band:
+          type: boolean
+      required:
+      - asset_class
+      - value
+      - current_pct
+      - target_pct
+      - drift_pct
+      - drift_value
+      - out_of_band
+    RebalancePlan:
+      type: object
+      description: Suggested trades back to target, preferring tax-advantaged accounts,
+        then taxable loss lots, then the smallest long-term gains, and short-term
+        gains last. Advice only.
+      properties:
+        status:
+          type: string
+          enum:
+          - no_targets
+          - empty
+          - within_band
+          - rebalance
+        new_cash:
+          type: number
+        total_value:
+          type: number
+        post_total:
+          type: number
+          description: Holdings plus the new cash; targets are measured against it
+        drift_band_pct:
+          type: number
+        trades:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RebalanceTrade"
+        totals:
+          "$ref": "#/components/schemas/RebalanceTotals"
+        classes:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RebalanceClass"
+        warnings:
+          type: array
+          items:
+            type: string
+      required:
+      - status
+      - new_cash
+      - total_value
+      - post_total
+      - drift_band_pct
+      - trades
+      - totals
+      - classes
+      - warnings
+    RebalanceTrade:
+      type: object
+      properties:
+        action:
+          type: string
+          enum:
+          - sell
+          - buy
+        asset_class:
+          type: string
+        account_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null for a buy with new cash
+        account_name:
+          type: string
+          nullable: true
+        tax_treatment:
+          type: string
+          nullable: true
+        tax_advantaged:
+          type: boolean
+        security_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Null when no holding of the class exists to suggest
+        security_label:
+          type: string
+          nullable: true
+        amount:
+          type: number
+        quantity:
+          type: number
+          nullable: true
+          description: Shares to sell; null for buys
+        reason:
+          type: string
+        short_term_gain:
+          type: number
+        long_term_gain:
+          type: number
+        basis_unknown:
+          type: boolean
+        lots:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RebalanceLot"
+        wash_sale:
+          allOf:
+          - "$ref": "#/components/schemas/RebalanceWashSale"
+          nullable: true
+      required:
+      - action
+      - asset_class
+      - account_id
+      - account_name
+      - tax_treatment
+      - tax_advantaged
+      - security_id
+      - security_label
+      - amount
+      - quantity
+      - reason
+      - short_term_gain
+      - long_term_gain
+      - basis_unknown
+      - lots
+      - wash_sale
+    RebalanceLot:
+      type: object
+      properties:
+        acquired_date:
+          type: string
+          nullable: true
+        term:
+          type: string
+          enum:
+          - short
+          - long
+          - unknown
+        quantity:
+          type: number
+        proceeds:
+          type: number
+        cost_basis:
+          type: number
+          nullable: true
+        gain:
+          type: number
+          nullable: true
+      required:
+      - acquired_date
+      - term
+      - quantity
+      - proceeds
+      - cost_basis
+      - gain
+    RebalanceWashSale:
+      type: object
+      properties:
+        source:
+          type: string
+          enum:
+          - recent_purchase
+          - planned_buy
+        purchase_date:
+          type: string
+          nullable: true
+        purchase_account:
+          type: string
+          nullable: true
+        permanent:
+          type: boolean
+          description: The repurchase is in a retirement account, so the loss is lost
+            for good
+      required:
+      - source
+      - purchase_date
+      - purchase_account
+      - permanent
+    RebalanceTotals:
+      type: object
+      properties:
+        sells:
+          type: number
+        buys:
+          type: number
+        short_term_gain:
+          type: number
+        long_term_gain:
+          type: number
+        total_gain:
+          type: number
+      required:
+      - sells
+      - buys
+      - short_term_gain
+      - long_term_gain
+      - total_gain
+    RebalanceClass:
+      type: object
+      properties:
+        asset_class:
+          type: string
+        before_value:
+          type: number
+        after_value:
+          type: number
+        after_pct:
+          type: number
+        target_pct:
+          type: number
+      required:
+      - asset_class
+      - before_value
+      - after_value
+      - after_pct
+      - target_pct
+    FeesData:
+      type: object
+      description: 'Fees paid in the window from both ledgers: bank and card fees
+        and interest, and the investment ledger''s fee rows, commission rows and trade
+        commissions. Amounts are positive for a fee paid and negative for one refunded.
+        Transfer legs and pending rows are never fees.'
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        totals:
+          "$ref": "#/components/schemas/FeesTotals"
+        by_kind:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FeeKindSummary"
+        by_account:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FeeAccountSummary"
+        monthly:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FeeMonth"
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/FeeItem"
+          description: The most recent fees, newest first, up to 500
+        items_truncated:
+          type: boolean
+      required:
+      - from
+      - to
+      - totals
+      - by_kind
+      - by_account
+      - monthly
+      - items
+      - items_truncated
+    FeesTotals:
+      type: object
+      properties:
+        paid:
+          type: number
+        refunded:
+          type: number
+          description: Fees returned, as a positive amount
+        net:
+          type: number
+          description: Paid minus refunded
+        avoidable:
+          type: number
+          description: Net fees of the kinds a household can usually avoid
+        count:
+          type: integer
+          description: Fees charged (refunds not counted)
+      required:
+      - paid
+      - refunded
+      - net
+      - avoidable
+      - count
+    FeeKindSummary:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+          - overdraft
+          - insufficient_funds
+          - atm
+          - foreign_transaction
+          - late
+          - interest
+          - maintenance
+          - cash_advance
+          - annual
+          - wire
+          - other_bank
+          - advisory
+          - commission
+          - network
+        label:
+          type: string
+        group:
+          type: string
+          enum:
+          - banking
+          - interest
+          - investing
+        avoidable:
+          type: boolean
+        hint:
+          type: string
+          nullable: true
+          description: How a household usually avoids or reduces it
+        count:
+          type: integer
+        total:
+          type: number
+          description: Net of refunds
+        refunded:
+          type: number
+        last_date:
+          type: string
+          format: date
+          nullable: true
+      required:
+      - kind
+      - label
+      - group
+      - avoidable
+      - hint
+      - count
+      - total
+      - refunded
+      - last_date
+    FeeAccountSummary:
+      type: object
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          nullable: true
+        account_name:
+          type: string
+          nullable: true
+        count:
+          type: integer
+        total:
+          type: number
+      required:
+      - account_id
+      - account_name
+      - count
+      - total
+    FeeMonth:
+      type: object
+      description: Net fees for one calendar month, by group
+      properties:
+        month:
+          type: string
+          description: YYYY-MM
+        banking:
+          type: number
+        interest:
+          type: number
+        investing:
+          type: number
+      required:
+      - month
+      - banking
+      - interest
+      - investing
+    FeeItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        source:
+          type: string
+          enum:
+          - cash
+          - investment
+          description: 'Which ledger the row is in: a cash transaction or an investment
+            transaction'
+        kind:
+          type: string
+          enum:
+          - overdraft
+          - insufficient_funds
+          - atm
+          - foreign_transaction
+          - late
+          - interest
+          - maintenance
+          - cash_advance
+          - annual
+          - wire
+          - other_bank
+          - advisory
+          - commission
+          - network
+        label:
+          type: string
+        group:
+          type: string
+          enum:
+          - banking
+          - interest
+          - investing
+        refund:
+          type: boolean
+        date:
+          type: string
+          format: date
+        description:
+          type: string
+        amount:
+          type: number
+        account_id:
+          type: string
+          format: uuid
+          nullable: true
+        account_name:
+          type: string
+          nullable: true
+        security_ticker:
+          type: string
+          nullable: true
+      required:
+      - id
+      - source
+      - kind
+      - label
+      - group
+      - refund
+      - date
+      - description
+      - amount
+      - account_id
+      - account_name
+      - security_ticker
     SecurityConversionSecurity:
       type: object
       properties:
@@ -647,6 +1202,11 @@ components:
           type: string
           format: uuid
           nullable: true
+        account_groups:
+          type: array
+          items:
+            "$ref": "#/components/schemas/AccountGroupRef"
+          description: The groups the account belongs to, in the household's order
       required:
       - id
       - name
@@ -666,6 +1226,38 @@ components:
       - portfolio_value
       - latest_transaction_date
       - linked_loan_id
+      - account_groups
+    AccountGroupRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+      required:
+      - id
+      - name
+    AccountGroup:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        position:
+          type: integer
+        account_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+      required:
+      - id
+      - name
+      - position
+      - account_ids
     AccountBalancePoint:
       type: object
       properties:
@@ -929,6 +1521,18 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/TagRef"
+        posted:
+          type: boolean
+          description: Settled, not still pending at the bank. Only Plaid-synced rows
+            are ever pending
+        link:
+          type: string
+          description: This transaction's page in the console, as an absolute URL
+        links:
+          type: array
+          items:
+            "$ref": "#/components/schemas/TransactionLink"
+          description: Its paperwork in other apps, oldest first
         created_at:
           type: string
           format: date-time
@@ -959,8 +1563,64 @@ components:
       - loan_name
       - budget_excluded
       - tags
+      - posted
+      - link
+      - links
       - created_at
       - updated_at
+    TransactionLink:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        app:
+          type: string
+          description: The app the link points into, as a fog app name
+        kind:
+          type: string
+          description: 'What is linked there, in that app''s words: message, entry'
+          nullable: true
+        external_id:
+          type: string
+          description: Its id in that app
+          nullable: true
+        label:
+          type: string
+        url:
+          type: string
+          description: http(s) address a person opens
+        source_app:
+          type: string
+          description: The app whose token left the link; null when a person did
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+      required:
+      - id
+      - app
+      - kind
+      - external_id
+      - label
+      - url
+      - source_app
+      - created_at
+    CashTransactionChanges:
+      type: object
+      properties:
+        transactions:
+          type: array
+          items:
+            "$ref": "#/components/schemas/CashTransaction"
+          description: Ordered by (updated_at, id), oldest change first
+        cursor:
+          type: string
+          description: Opaque. Pass as `after` to resume; unchanged when the page
+            is empty
+      required:
+      - transactions
+      - cursor
     CashTransactionFilterCount:
       type: object
       properties:
@@ -2413,6 +3073,323 @@ components:
       - loans
       - investment_transactions
       - securities
+    RetirementMember:
+      type: object
+      properties:
+        name:
+          type: string
+        birth_year:
+          type: integer
+        age:
+          type: integer
+      required:
+      - name
+      - birth_year
+      - age
+    RetirementAssumptions:
+      type: object
+      description: 'The saved plan (or the defaults, `persisted: false`). Rates are
+        percents. A null spending or contribution means the trailing-twelve-month
+        default is in use.'
+      properties:
+        persisted:
+          type: boolean
+        annual_spending:
+          type: number
+          nullable: true
+        annual_contribution:
+          type: number
+          nullable: true
+        withdrawal_rate:
+          type: number
+        expected_real_return:
+          type: number
+        return_volatility:
+          type: number
+        target_retirement_age:
+          type: integer
+        include_home_equity:
+          type: boolean
+        members:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RetirementMember"
+      required:
+      - persisted
+      - annual_spending
+      - annual_contribution
+      - withdrawal_rate
+      - expected_real_return
+      - return_volatility
+      - target_retirement_age
+      - include_home_equity
+      - members
+    RetirementSeriesPoint:
+      type: object
+      description: One year of the projection, in today's dollars
+      properties:
+        year:
+          type: integer
+        age:
+          type: integer
+          nullable: true
+        deterministic:
+          type: number
+        p10:
+          type: number
+        p50:
+          type: number
+        p90:
+          type: number
+      required:
+      - year
+      - age
+      - deterministic
+      - p10
+      - p50
+      - p90
+    RetirementProjection:
+      type: object
+      properties:
+        assumptions:
+          "$ref": "#/components/schemas/RetirementAssumptions"
+        defaults:
+          type: object
+          description: The trailing-twelve-month figures blank fields fall back to
+            (closed months from..to)
+          properties:
+            annual_spending:
+              type: number
+            annual_contribution:
+              type: number
+            from:
+              type: string
+              format: date
+            to:
+              type: string
+              format: date
+          required:
+          - annual_spending
+          - annual_contribution
+          - from
+          - to
+        inputs:
+          type: object
+          description: What the projection actually ran on
+          properties:
+            annual_spending:
+              type: number
+            annual_spending_source:
+              type: string
+              enum:
+              - plan
+              - trailing
+            annual_contribution:
+              type: number
+            annual_contribution_source:
+              type: string
+              enum:
+              - plan
+              - trailing
+            starting_balance:
+              type: number
+              description: Net worth, less home equity unless included
+            net_worth:
+              type: number
+            home_equity:
+              type: number
+            current_age:
+              type: integer
+              nullable: true
+          required:
+          - annual_spending
+          - annual_spending_source
+          - annual_contribution
+          - annual_contribution_source
+          - starting_balance
+          - net_worth
+          - home_equity
+          - current_age
+        results:
+          type: object
+          properties:
+            fire_number:
+              type: number
+              nullable: true
+            progress_percent:
+              type: number
+              nullable: true
+            years_to_fi:
+              type: integer
+              nullable: true
+            fi_year:
+              type: integer
+              nullable: true
+            fi_age:
+              type: integer
+              nullable: true
+            coast_fire_number:
+              type: number
+              nullable: true
+            coast_fire_reached:
+              type: boolean
+              nullable: true
+            success_probability:
+              type: number
+              nullable: true
+              description: Percent of simulated paths at or above the FIRE number
+                in probability_year
+            probability_year:
+              type: integer
+            years_to_target:
+              type: integer
+              nullable: true
+            horizon_years:
+              type: integer
+            paths:
+              type: integer
+            seed:
+              type: integer
+          required:
+          - fire_number
+          - progress_percent
+          - years_to_fi
+          - fi_year
+          - fi_age
+          - coast_fire_number
+          - coast_fire_reached
+          - success_probability
+          - probability_year
+          - years_to_target
+          - horizon_years
+          - paths
+          - seed
+        series:
+          type: array
+          items:
+            "$ref": "#/components/schemas/RetirementSeriesPoint"
+      required:
+      - assumptions
+      - defaults
+      - inputs
+      - results
+      - series
+    SavingsGoalAccount:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        account_name:
+          type: string
+        allocation:
+          type: string
+          enum:
+          - full
+          - fixed
+          - share
+        fixed_amount:
+          type: number
+          nullable: true
+        share_percent:
+          type: number
+          nullable: true
+        balance:
+          type: number
+          description: The account's value today
+        counted:
+          type: number
+          description: The part of the balance this goal counts
+      required:
+      - id
+      - account_id
+      - account_name
+      - allocation
+      - fixed_amount
+      - share_percent
+      - balance
+      - counted
+    SavingsGoal:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        target_amount:
+          type: number
+        target_date:
+          type: string
+          format: date
+          nullable: true
+        reached_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        current_amount:
+          type: number
+        remaining_amount:
+          type: number
+        percent:
+          type: number
+        monthly_contribution_rate:
+          type: number
+          description: Average net confirmed transfers in over the last six closed
+            months
+        projected_completion:
+          type: string
+          nullable: true
+          description: YYYY-MM at the current rate
+        required_monthly:
+          type: number
+          nullable: true
+          description: Per month to hit the target date
+        status:
+          type: string
+          enum:
+          - reached
+          - on_track
+          - behind
+          - no_target_date
+        contribution_history:
+          type: array
+          items:
+            type: object
+            properties:
+              month:
+                type: string
+              amount:
+                type: number
+            required:
+            - month
+            - amount
+        accounts:
+          type: array
+          items:
+            "$ref": "#/components/schemas/SavingsGoalAccount"
+      required:
+      - id
+      - name
+      - target_amount
+      - target_date
+      - reached_at
+      - created_at
+      - current_amount
+      - remaining_amount
+      - percent
+      - monthly_contribution_rate
+      - projected_completion
+      - required_monthly
+      - status
+      - contribution_history
+      - accounts
     SessionUser:
       type: object
       properties:
@@ -2424,10 +3401,14 @@ components:
         name:
           type: string
           nullable: true
+        avatar_url:
+          type: string
+          nullable: true
       required:
       - id
       - email
       - name
+      - avatar_url
     Session:
       type: object
       properties:
@@ -2461,7 +3442,26 @@ components:
       type: object
       properties:
         user:
-          "$ref": "#/components/schemas/SessionUser"
+          allOf:
+          - "$ref": "#/components/schemas/SessionUser"
+          - type: object
+            properties:
+              identities:
+                type: array
+                description: 'The sign-ins linked to this account: the OpenID provider
+                  and the person''s subject there (fog''s person address)'
+                items:
+                  type: object
+                  properties:
+                    issuer:
+                      type: string
+                    subject:
+                      type: string
+                  required:
+                  - issuer
+                  - subject
+            required:
+            - identities
         household:
           type: object
           properties:
@@ -2629,7 +3629,7 @@ components:
       properties:
         consumer:
           type: string
-          description: The fog app that would read Fin
+          description: The fog app that would be connected
         offer:
           type: object
           properties:
@@ -2639,10 +3639,17 @@ components:
               type: string
             blurb:
               type: string
+            scope:
+              type: string
+              enum:
+              - read
+              - filing
+              description: The scope of the token approving would mint
           required:
           - id
           - title
           - blurb
+          - scope
         state:
           type: string
           enum:
@@ -2731,6 +3738,8 @@ components:
           type: array
           items:
             type: string
+        passphrase_required:
+          type: boolean
         preflight:
           "$ref": "#/components/schemas/RestorePreflight"
     Backup:
@@ -2848,9 +3857,21 @@ components:
         expires_at:
           type: string
           format: date-time
+        encrypted:
+          type: boolean
+          description: The URL serves a passphrase-encrypted copy (fin-backup-enc/1)
       required:
       - url
       - expires_at
+      - encrypted
+    BackupDownloadRequest:
+      type: object
+      properties:
+        passphrase:
+          type: string
+          minLength: 12
+          description: Encrypt the download with this passphrase. Omit for the plain
+            artifact. Never stored.
     BackupKeys:
       type: object
       properties:
@@ -5342,6 +6363,15 @@ components:
       minItems: 2
       maxItems: 2
       description: "[ISO date, value]"
+    DashboardPortfolioChart:
+      type: object
+      properties:
+        series:
+          type: object
+          additionalProperties:
+            type: number
+      required:
+      - series
     DashboardData:
       type: object
       properties:
@@ -5373,10 +6403,6 @@ components:
           type: object
           additionalProperties:
             type: number
-        portfolio_chart:
-          type: object
-          additionalProperties:
-            type: number
         recent_transactions:
           type: array
           items:
@@ -5386,7 +6412,6 @@ components:
       required:
       - stats
       - compact_stats
-      - portfolio_chart
       - allocation
       - income_series
       - monthly_spend
@@ -6412,6 +7437,135 @@ components:
       - ticker
       - title
       - url
+    MarketHealth:
+      type: object
+      properties:
+        instruments:
+          type: object
+          properties:
+            disabled:
+              type: integer
+              description: A provider repeatedly said it has no such instrument; no
+                longer asked
+            due:
+              type: integer
+              description: Waiting for their next sync
+            failing:
+              type: integer
+            priced:
+              type: integer
+              description: Tracked instruments a provider can price
+            tracked:
+              type: integer
+              description: Held, watched or benchmark instruments
+            up_to_date:
+              type: integer
+          required:
+          - tracked
+          - priced
+          - up_to_date
+          - due
+          - failing
+          - disabled
+        last_synced_at:
+          type: string
+          format: date-time
+          nullable: true
+        problems:
+          type: array
+          items:
+            "$ref": "#/components/schemas/MarketHealthProblem"
+        providers:
+          type: array
+          items:
+            "$ref": "#/components/schemas/MarketHealthProvider"
+      required:
+      - instruments
+      - last_synced_at
+      - providers
+      - problems
+    MarketHealthProblem:
+      type: object
+      properties:
+        consecutive_failures:
+          type: integer
+        disabled:
+          type: boolean
+        id:
+          type: string
+        instrument_class:
+          "$ref": "#/components/schemas/InstrumentClass"
+        last_attempt_at:
+          type: string
+          format: date-time
+          nullable: true
+        last_error:
+          type: string
+          nullable: true
+        last_success_at:
+          type: string
+          format: date-time
+          nullable: true
+        latest_price_date:
+          type: string
+          nullable: true
+        name:
+          type: string
+        param:
+          type: string
+        provider:
+          type: string
+        ticker:
+          type: string
+          nullable: true
+      required:
+      - id
+      - param
+      - ticker
+      - name
+      - instrument_class
+      - provider
+      - disabled
+      - consecutive_failures
+      - last_error
+      - last_attempt_at
+      - last_success_at
+      - latest_price_date
+    MarketHealthProvider:
+      type: object
+      properties:
+        blocked_until:
+          type: string
+          format: date-time
+          nullable: true
+          description: Set while the provider is refusing requests (HTTP 429)
+        configured:
+          type: boolean
+        provider:
+          type: string
+        windows:
+          type: array
+          items:
+            type: object
+            properties:
+              limit:
+                type: integer
+              used:
+                type: integer
+              window:
+                type: string
+                enum:
+                - hour
+                - day
+            required:
+            - window
+            - used
+            - limit
+      required:
+      - provider
+      - configured
+      - windows
+      - blocked_until
     MarketSummaryData:
       type: object
       properties:
@@ -6515,6 +7669,41 @@ components:
       - start_value
       - change
       - change_pct
+    NetWorthAccountGroupRow:
+      type: object
+      description: An account group's signed sum (liabilities negative) over its distinct
+        in-scope accounts
+      properties:
+        account_ids:
+          type: array
+          items:
+            type: string
+        change:
+          type: number
+        change_pct:
+          type: number
+          nullable: true
+        id:
+          type: string
+        name:
+          type: string
+        partial:
+          type: boolean
+          description: Only some members had data at the window's start
+        start_value:
+          type: number
+          nullable: true
+        value:
+          type: number
+      required:
+      - id
+      - name
+      - account_ids
+      - value
+      - start_value
+      - partial
+      - change
+      - change_pct
     NetWorthChange:
       type: object
       properties:
@@ -6529,6 +7718,10 @@ components:
     NetWorthData:
       type: object
       properties:
+        account_groups:
+          type: array
+          items:
+            "$ref": "#/components/schemas/NetWorthAccountGroupRow"
         accounts:
           type: array
           items:
@@ -6578,6 +7771,7 @@ components:
       - loans
       - properties
       - equity
+      - account_groups
     NetWorthEquityRow:
       type: object
       properties:
@@ -6662,35 +7856,6 @@ components:
       - start_value
       - change
       - change_pct
-    NetWorthProjectionData:
-      type: object
-      properties:
-        annual_growth_percent:
-          type: number
-        monthly_contribution:
-          type: number
-        series:
-          type: array
-          items:
-            type: object
-            properties:
-              month:
-                type: string
-              value:
-                type: number
-            required:
-            - month
-            - value
-        starting:
-          type: number
-        years:
-          type: number
-      required:
-      - starting
-      - monthly_contribution
-      - annual_growth_percent
-      - years
-      - series
     NetWorthPropertyRow:
       type: object
       properties:
@@ -6902,6 +8067,29 @@ components:
         xirr_pct:
           type: number
           nullable: true
+        risk:
+          "$ref": "#/components/schemas/RiskMetrics"
+        drawdown_series:
+          type: array
+          description: 'The underwater curve: each day''s fall from the running peak
+            of the flow-adjusted wealth index, in percent (≤ 0). Empty when the window
+            is too short.'
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              pct:
+                type: number
+            required:
+            - date
+            - pct
+        benchmarks:
+          type: array
+          description: The same figures for each ticker named in `benchmarks`, over
+            the portfolio's window.
+          items:
+            "$ref": "#/components/schemas/BenchmarkPerformance"
       required:
       - from
       - to
@@ -6911,6 +8099,67 @@ components:
       - twr_pct
       - twr_annualized_pct
       - xirr_pct
+      - risk
+      - drawdown_series
+      - benchmarks
+    RiskMetrics:
+      type: object
+      description: Risk over the window, from flow-adjusted daily returns (contributions
+        and withdrawals are not gains or losses). Volatility needs 20 trading-day
+        returns and drawdowns 5 daily returns; below that each is null.
+      properties:
+        volatility_pct:
+          type: number
+          nullable: true
+          description: Annualized (√252) volatility of trading-day returns
+        max_drawdown:
+          type: object
+          nullable: true
+          properties:
+            pct:
+              type: number
+              description: Deepest peak-to-trough fall, in percent (≤ 0)
+            peak_date:
+              type: string
+              nullable: true
+            trough_date:
+              type: string
+              nullable: true
+            recovery_date:
+              type: string
+              nullable: true
+              description: First day back at the peak; null while not recovered
+          required:
+          - pct
+          - peak_date
+          - trough_date
+          - recovery_date
+        current_drawdown_pct:
+          type: number
+          nullable: true
+          description: Last day's fall from the running peak (≤ 0)
+      required:
+      - volatility_pct
+      - max_drawdown
+      - current_drawdown_pct
+    BenchmarkPerformance:
+      type: object
+      properties:
+        symbol:
+          type: string
+        label:
+          type: string
+        twr_pct:
+          type: number
+          nullable: true
+          description: Price return over the window
+        risk:
+          "$ref": "#/components/schemas/RiskMetrics"
+      required:
+      - symbol
+      - label
+      - twr_pct
+      - risk
     Position:
       type: object
       properties:
@@ -7787,6 +9036,175 @@ components:
           type: string
           nullable: true
       additionalProperties: {}
+    SecurityHolding:
+      type: object
+      description: A security with the household's holding of it over its whole life.
+      properties:
+        id:
+          type: string
+        ticker:
+          type: string
+        name:
+          type: string
+        cusip:
+          type: string
+          nullable: true
+        security_type:
+          type: string
+          nullable: true
+        instrument_class:
+          "$ref": "#/components/schemas/InstrumentClass"
+        display_name:
+          type: string
+        slug:
+          type: string
+          nullable: true
+        history:
+          "$ref": "#/components/schemas/HoldingHistory"
+      required:
+      - id
+      - ticker
+      - name
+      - cusip
+      - security_type
+      - instrument_class
+      - display_name
+      - slug
+      - history
+    HoldingHistory:
+      type: object
+      description: Value, money in and out, and income, from the day before the holding's
+        first activity. change_in_value = value − net_contributions; total_return
+        = change_in_value + income.
+      properties:
+        security_id:
+          type: string
+        from:
+          type: string
+          nullable: true
+          description: The baseline day; null when the household never held it
+        to:
+          type: string
+        summary:
+          type: object
+          nullable: true
+          properties:
+            value:
+              type: number
+            carried_in:
+              type: number
+              description: 'Value already held on the baseline day: shares the ledger
+                never saw arrive'
+            purchases:
+              type: number
+            sales:
+              type: number
+            transfers_in:
+              type: number
+              description: Shares moved in, at market value on the day
+            transfers_out:
+              type: number
+            other_flows:
+              type: number
+              description: Value moved by conversions and custodian corrections; signed
+            net_contributions:
+              type: number
+            change_in_value:
+              type: number
+            income:
+              type: number
+              description: Dividends, distributions and coupons paid
+            total_return:
+              type: number
+            twr_pct:
+              type: number
+              nullable: true
+            twr_annualized_pct:
+              type: number
+              nullable: true
+            xirr_pct:
+              type: number
+              nullable: true
+              description: Null under 90 days
+          required:
+          - value
+          - carried_in
+          - purchases
+          - sales
+          - transfers_in
+          - transfers_out
+          - other_flows
+          - net_contributions
+          - change_in_value
+          - income
+          - total_return
+          - twr_pct
+          - twr_annualized_pct
+          - xirr_pct
+        series:
+          type: array
+          description: Daily running totals, weekly beyond the trailing 400 days
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+              value:
+                type: number
+              net_contributions:
+                type: number
+              income:
+                type: number
+                description: Income received to date
+            required:
+            - date
+            - value
+            - net_contributions
+            - income
+        income_by_year:
+          type: array
+          items:
+            type: object
+            properties:
+              year:
+                type: integer
+              amount:
+                type: number
+            required:
+            - year
+            - amount
+        by_account:
+          type: array
+          items:
+            type: object
+            properties:
+              account_id:
+                type: string
+              account_name:
+                type: string
+              value:
+                type: number
+              net_contributions:
+                type: number
+              change_in_value:
+                type: number
+              income:
+                type: number
+            required:
+            - account_id
+            - account_name
+            - value
+            - net_contributions
+            - change_in_value
+            - income
+      required:
+      - security_id
+      - from
+      - to
+      - summary
+      - series
+      - income_by_year
+      - by_account
     SecurityDetail:
       type: object
       properties:
@@ -9631,8 +11049,19 @@ components:
           type: array
           items:
             "$ref": "#/components/schemas/TickerSearchResult"
+        status:
+          type: string
+          enum:
+          - ok
+          - unconfigured
+          - rate_limited
+          - error
+          description: 'Why results may be empty: ok (the providers answered), unconfigured
+            (no search provider has a key), rate_limited (out of allowance), error
+            (a provider failed)'
       required:
       - results
+      - status
     TickerSearchResult:
       type: object
       properties:
@@ -9711,6 +11140,169 @@ components:
 security:
 - bearerAuth: []
 paths:
+  "/api/v1/account_groups":
+    get:
+      summary: List account groups
+      tags:
+      - Account Groups
+      description: Named roll-ups across institutions, in the household's order. Views
+        that take an account_group_id (portfolio, performance, sells, dividends, net
+        worth) narrow to the group's accounts.
+      responses:
+        '200':
+          description: account groups listed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/AccountGroup"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+    post:
+      summary: Create an account group
+      tags:
+      - Account Groups
+      parameters: []
+      responses:
+        '201':
+          description: account group created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AccountGroup"
+        '400':
+          description: name missing
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '404':
+          description: an account that isn't the household's
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: name taken
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ValidationErrors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                account_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  description: The group's whole membership; replaces the current
+                    one
+              required:
+              - name
+  "/api/v1/account_groups/reorder":
+    patch:
+      summary: Reorder account groups
+      tags:
+      - Account Groups
+      parameters: []
+      responses:
+        '200':
+          description: account groups reordered
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/AccountGroup"
+        '422':
+          description: the list doesn't name every group once
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ValidationErrors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  description: Every group, once, in the new order
+              required:
+              - ids
+  "/api/v1/account_groups/{id}":
+    parameters:
+    - name: id
+      in: path
+      format: uuid
+      required: true
+      schema:
+        type: string
+    patch:
+      summary: Rename an account group or replace its accounts
+      tags:
+      - Account Groups
+      description: Either field may be omitted to leave it as it is. An empty account_ids
+        empties the group.
+      parameters: []
+      responses:
+        '200':
+          description: account group updated
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AccountGroup"
+        '404':
+          description: not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                account_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+                  description: The group's whole membership; replaces the current
+                    one
+    delete:
+      summary: Delete an account group
+      tags:
+      - Account Groups
+      description: Removes the group and its memberships. The accounts themselves
+        are never touched.
+      responses:
+        '204':
+          description: account group deleted
+        '404':
+          description: not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
   "/api/v1/brokers":
     get:
       summary: List brokers
@@ -10300,6 +11892,105 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Queued"
+  "/api/v1/allocation":
+    get:
+      summary: Target mix and drift per asset class
+      tags:
+      - Allocation
+      responses:
+        '200':
+          description: allocation before targets are set
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AllocationData"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+  "/api/v1/allocation/targets":
+    put:
+      summary: Replace the target mix
+      tags:
+      - Allocation
+      description: Targets must add up to 100%. Saving a mix restarts drift alerts.
+      parameters: []
+      responses:
+        '200':
+          description: targets saved
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AllocationData"
+        '422':
+          description: targets don't add up to 100%
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ValidationErrors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                targets:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      asset_class:
+                        type: string
+                      target_pct:
+                        type: number
+                    required:
+                    - asset_class
+                    - target_pct
+                drift_band_pct:
+                  type: number
+                  description: Default 5 percentage points
+              required:
+              - targets
+    delete:
+      summary: Clear the target mix
+      tags:
+      - Allocation
+      responses:
+        '200':
+          description: targets cleared
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AllocationData"
+  "/api/v1/allocation/plan":
+    get:
+      summary: Tax-aware rebalance suggestion
+      tags:
+      - Allocation
+      description: 'Advice only: Fin never places trades.'
+      parameters:
+      - name: new_cash
+        in: query
+        required: false
+        description: New money to invest; underweight classes are bought with it before
+          anything is sold
+        schema:
+          type: number
+      responses:
+        '200':
+          description: plan with new cash
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RebalancePlan"
+        '400':
+          description: invalid new cash
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
   "/api/v1/auth/passkey/register/begin":
     post:
       summary: Start passkey registration
@@ -10670,19 +12361,34 @@ paths:
       summary: Mint a short-lived download URL for a completed backup
       tags:
       - Backups
+      description: With a passphrase, the URL serves a copy encrypted under it (INSTALL.md,
+        "Encrypted downloads"). The passphrase travels only in this body and is not
+        kept.
+      parameters: []
       responses:
         '200':
-          description: download URL
+          description: download URL for a passphrase-encrypted copy
           content:
             application/json:
               schema:
                 "$ref": "#/components/schemas/BackupDownload"
+        '422':
+          description: passphrase too short
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
         '404':
           description: no completed backup with that id
           content:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/BackupDownloadRequest"
   "/api/v1/backups/{id}/artifact":
     parameters:
     - name: id
@@ -10703,7 +12409,8 @@ paths:
       security: []
       responses:
         '200':
-          description: the fog-backup/2 artifact
+          description: the fog-backup/2 artifact, or its passphrase-encrypted copy
+            when the ticket names one
         '401':
           description: ticket missing or expired
           content:
@@ -11029,6 +12736,28 @@ paths:
           format: date
         required: false
         description: 'Inclusive upper bound on transaction_date (alias: to)'
+      - name: amount_abs
+        in: query
+        schema:
+          type: number
+          minimum: 0
+        required: false
+        description: 'Exact absolute amount, to the cent: 245.00 matches a -245.00
+          charge and a 245.00 refund'
+      - name: amount_abs_min
+        in: query
+        schema:
+          type: number
+          minimum: 0
+        required: false
+        description: Inclusive lower bound on the absolute amount
+      - name: amount_abs_max
+        in: query
+        schema:
+          type: number
+          minimum: 0
+        required: false
+        description: Inclusive upper bound on the absolute amount
       - name: limit
         in: query
         schema:
@@ -11051,6 +12780,12 @@ paths:
                 type: array
                 items:
                   "$ref": "#/components/schemas/CashTransaction"
+        '400':
+          description: an amount filter that is not a non-negative decimal
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
         '401':
           description: unauthorized
           content:
@@ -11121,6 +12856,161 @@ paths:
               - transaction_date
               - amount
               - source_row_hash
+  "/api/v1/cash_transactions/changes":
+    get:
+      summary: New and changed cash transactions since a cursor
+      tags:
+      - Cash Transactions
+      description: The change feed. Rows come in the order they last changed, oldest
+        change first, ordered by (updated_at, id). Keep the cursor each page answers
+        and pass it as `after` to hear only what changed since. A row moves when it
+        is saved and when a link is added to or removed from it. A deleted row stops
+        appearing; there are no tombstones.
+      parameters:
+      - name: after
+        in: query
+        schema:
+          type: string
+        required: false
+        description: The cursor a previous page answered. Omitted or empty starts
+          from the beginning
+      - name: per
+        in: query
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 500
+        required: false
+        description: Rows per page (default 100)
+      responses:
+        '200':
+          description: a page of changes
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/CashTransactionChanges"
+        '400':
+          description: after is not a cursor this feed issued
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+  "/api/v1/cash_transactions/{cash_transaction_id}/links":
+    parameters:
+    - name: cash_transaction_id
+      in: path
+      format: uuid
+      required: true
+      schema:
+        type: string
+    get:
+      summary: A transaction's links to its paperwork in other apps
+      tags:
+      - Cash Transactions
+      responses:
+        '200':
+          description: links, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/TransactionLink"
+    post:
+      summary: Attach a link to a transaction
+      tags:
+      - Cash Transactions
+      description: 'The one write a filing-scoped token may make. `source_app` is
+        the token''s app, never the request''s. Idempotent on (source_app, source_key):
+        a repeat answers 200 with the link made the first time, unchanged. At most
+        20 links per transaction.'
+      parameters: []
+      responses:
+        '201':
+          description: link attached
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TransactionLink"
+        '200':
+          description: this source_key already made this link
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TransactionLink"
+        '409':
+          description: this source_key names a link on another transaction
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+        '422':
+          description: validation failed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ValidationErrors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                link:
+                  type: object
+                  properties:
+                    app:
+                      type: string
+                      description: 'The app linked into, as a fog app name: stamp'
+                    kind:
+                      type: string
+                      description: 'What is linked there: message, entry'
+                    external_id:
+                      type: string
+                      description: Its id in that app
+                    label:
+                      type: string
+                      maxLength: 200
+                    url:
+                      type: string
+                      description: http(s) address a person opens
+                    source_key:
+                      type: string
+                      description: The caller's own name for this link, for idempotency
+                  required:
+                  - app
+                  - label
+                  - url
+              required:
+              - link
+  "/api/v1/cash_transactions/{cash_transaction_id}/links/{id}":
+    parameters:
+    - name: cash_transaction_id
+      in: path
+      format: uuid
+      required: true
+      schema:
+        type: string
+    - name: id
+      in: path
+      format: uuid
+      required: true
+      schema:
+        type: string
+    delete:
+      summary: Remove a link from a transaction
+      tags:
+      - Cash Transactions
+      description: A filing-scoped token may remove only the links its own app attached.
+      responses:
+        '204':
+          description: link removed
+        '403':
+          description: a filing token, and not its app's link
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ValidationErrors"
   "/api/v1/cash_transactions/{id}":
     parameters:
     - name: id
@@ -12656,6 +14546,40 @@ paths:
                 stress_drop_pct:
                   type: integer
                   description: Share-price drop to stress-test the plan against
+  "/api/v1/fees":
+    get:
+      summary: Fees paid from both ledgers
+      tags:
+      - Cashflow
+      parameters:
+      - name: from
+        in: query
+        format: date
+        required: false
+        description: 'Window start (default: the earliest transaction in either ledger,
+          at most ten years back)'
+        schema:
+          type: string
+      - name: to
+        in: query
+        format: date
+        required: false
+        description: 'Window end (default: today)'
+        schema:
+          type: string
+      responses:
+        '200':
+          description: fees by kind, account and month, with the fee rows
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/FeesData"
+        '401':
+          description: unauthorized
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
   "/api/v1/fog_connections/{ticket}":
     parameters:
     - name: ticket
@@ -13849,6 +15773,10 @@ paths:
                   type: number
                 description:
                   type: string
+                idempotency_key:
+                  type: string
+                  description: Names this submission. A repeat with the same key answers
+                    200 with the transaction the first one created, and creates nothing.
               required:
               - account_id
               - transaction_type
@@ -14261,6 +16189,21 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/TickerSearchResults"
+  "/api/v1/market/health":
+    get:
+      summary: 'Price-feed health: freshness, unpriceable instruments, provider allowances'
+      tags:
+      - Securities
+      description: How current this household's tracked instruments are, which ones
+        a provider can't price (and why), and how much of each provider's request
+        allowance is spent.
+      responses:
+        '200':
+          description: market data health
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/MarketHealth"
   "/api/v1/market/watch":
     post:
       summary: Watch a security
@@ -14274,6 +16217,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/SecurityWatchResult"
+        '422':
+          description: no such ticker
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
       requestBody:
         content:
           application/json:
@@ -14290,7 +16239,10 @@ paths:
                   - equity
                   - etf
                   - mutual_fund
-                  description: Defaults to equity
+                  - crypto
+                  description: 'Omit for a hand-typed ticker: it is checked against
+                    the search provider, which supplies the class (equity when none
+                    can answer)'
               required:
               - ticker
   "/api/v1/market/{id}":
@@ -14352,6 +16304,32 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/CandleData"
+  "/api/v1/market/{id}/holding":
+    parameters:
+    - name: id
+      in: path
+      schema:
+        type: string
+      required: true
+      description: Ticker symbol
+    get:
+      summary: 'The household''s holding over time: value, net contributions, change
+        in value and income'
+      tags:
+      - Securities
+      responses:
+        '200':
+          description: holding history
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SecurityHolding"
+        '404':
+          description: not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
   "/api/v1/market/{id}/news":
     parameters:
     - name: id
@@ -14593,6 +16571,14 @@ paths:
         description: 'ISO end date of an explicit window (default and maximum: today)'
         schema:
           type: string
+      - name: account_group_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: false
+        description: Only the accounts in this account group. Unlinked loans, real
+          estate and equity belong to no account, so a group leaves them out.
       responses:
         '200':
           description: net worth data
@@ -14600,44 +16586,18 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/NetWorthData"
+        '404':
+          description: unknown account group
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
         '401':
           description: unauthorized
           content:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Error"
-  "/api/v1/net_worth/projection":
-    get:
-      summary: Project net worth forward
-      tags:
-      - Net Worth
-      parameters:
-      - name: years
-        in: query
-        required: false
-        description: Horizon in years (1–40, default 10)
-        schema:
-          type: integer
-      - name: growth
-        in: query
-        required: false
-        description: Annual growth rate as a percentage (-20–30)
-        schema:
-          type: number
-      - name: monthly
-        in: query
-        required: false
-        description: 'Monthly contribution (default: the recent average monthly net
-          cashflow)'
-        schema:
-          type: number
-      responses:
-        '200':
-          description: projection
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/NetWorthProjectionData"
   "/api/v1/office/configuration":
     get:
       summary: Whether this Fin can reach the household's Office instance
@@ -14923,6 +16883,225 @@ paths:
                     on
               required:
               - account_id
+  "/api/v1/planning/retirement":
+    get:
+      summary: The retirement / FIRE projection on the household's plan
+      tags:
+      - Planning
+      description: 'An unsaved plan returns the defaults with `persisted: false`.
+        Blank spending and contribution follow the trailing twelve closed months of
+        cashflow. The Monte Carlo run uses a fixed seed, so the same inputs always
+        give the same bands.'
+      responses:
+        '200':
+          description: projection
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RetirementProjection"
+    put:
+      summary: Save the retirement plan's assumptions
+      tags:
+      - Planning
+      parameters: []
+      responses:
+        '200':
+          description: plan saved
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RetirementProjection"
+        '422':
+          description: validation failed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ValidationErrors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                annual_spending:
+                  type: number
+                  nullable: true
+                  description: Null = trailing twelve months
+                annual_contribution:
+                  type: number
+                  nullable: true
+                  description: Null = trailing twelve months
+                withdrawal_rate:
+                  type: number
+                  description: Percent, e.g. 4
+                expected_real_return:
+                  type: number
+                  description: Percent, e.g. 5
+                return_volatility:
+                  type: number
+                  description: Percent standard deviation, e.g. 15
+                target_retirement_age:
+                  type: integer
+                include_home_equity:
+                  type: boolean
+                members:
+                  type: array
+                  description: Replaces the list. The first member's age is the one
+                    the target age is measured against.
+                  items:
+                    type: object
+                    properties:
+                      name:
+                        type: string
+                      birth_year:
+                        type: integer
+                    required:
+                    - birth_year
+  "/api/v1/planning/goals":
+    get:
+      summary: List savings goals with their progress
+      tags:
+      - Planning
+      responses:
+        '200':
+          description: goals listed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/SavingsGoal"
+    post:
+      summary: Create a savings goal
+      tags:
+      - Planning
+      parameters: []
+      responses:
+        '201':
+          description: goal created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SavingsGoal"
+        '422':
+          description: validation failed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ValidationErrors"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                target_amount:
+                  type: number
+                target_date:
+                  type: string
+                  format: date
+                  nullable: true
+                accounts:
+                  type: array
+                  description: The accounts funding the goal and how much of each
+                    counts
+                  items:
+                    type: object
+                    properties:
+                      account_id:
+                        type: string
+                        format: uuid
+                      allocation:
+                        type: string
+                        enum:
+                        - full
+                        - fixed
+                        - share
+                      fixed_amount:
+                        type: number
+                        nullable: true
+                        description: Dollars, for allocation fixed
+                      share_percent:
+                        type: number
+                        nullable: true
+                        description: 0–100, for allocation share
+                    required:
+                    - account_id
+              required:
+              - name
+              - target_amount
+              - accounts
+  "/api/v1/planning/goals/{id}":
+    parameters:
+    - name: id
+      in: path
+      format: uuid
+      required: true
+      schema:
+        type: string
+    patch:
+      summary: Update a savings goal (an `accounts` list replaces the links)
+      tags:
+      - Planning
+      parameters: []
+      responses:
+        '200':
+          description: goal updated
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SavingsGoal"
+        '404':
+          description: not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                target_amount:
+                  type: number
+                target_date:
+                  type: string
+                  format: date
+                  nullable: true
+                accounts:
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      account_id:
+                        type: string
+                        format: uuid
+                      allocation:
+                        type: string
+                        enum:
+                        - full
+                        - fixed
+                        - share
+                      fixed_amount:
+                        type: number
+                        nullable: true
+                      share_percent:
+                        type: number
+                        nullable: true
+                    required:
+                    - account_id
+    delete:
+      summary: Delete a savings goal
+      tags:
+      - Planning
+      responses:
+        '204':
+          description: goal deleted
   "/api/v1/dashboard":
     get:
       summary: Dashboard summary
@@ -14949,11 +17128,45 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Error"
+  "/api/v1/dashboard/portfolio_chart":
+    get:
+      summary: Portfolio value by day over the trailing year
+      tags:
+      - Dashboard
+      parameters:
+      - name: broker_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: false
+        description: Only this broker's accounts
+      responses:
+        '200':
+          description: portfolio chart
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/DashboardPortfolioChart"
+        '404':
+          description: broker not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
   "/api/v1/portfolio":
     get:
       summary: 'Portfolio overview: positions, allocation and value history'
       tags:
       - Portfolio
+      parameters:
+      - name: account_group_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: false
+        description: Only the accounts in this account group
       responses:
         '200':
           description: portfolio data
@@ -14961,6 +17174,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/PortfolioData"
+        '404':
+          description: unknown account group
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Error"
         '401':
           description: unauthorized
           content:
@@ -14985,6 +17204,20 @@ paths:
         description: 'ISO end date (default: today)'
         schema:
           type: string
+      - name: benchmarks
+        in: query
+        required: false
+        description: Comma-separated tickers (up to 5) to return the same return and
+          risk figures for
+        schema:
+          type: string
+      - name: account_group_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: false
+        description: Only the accounts in this account group
       responses:
         '200':
           description: performance data
@@ -15050,6 +17283,13 @@ paths:
         required: false
         schema:
           type: integer
+      - name: account_group_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: false
+        description: Only the accounts in this account group
       responses:
         '200':
           description: sells data
@@ -15088,6 +17328,13 @@ paths:
         required: false
         schema:
           type: integer
+      - name: account_group_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+        required: false
+        description: Only the accounts in this account group
       responses:
         '200':
           description: dividends data

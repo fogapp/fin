@@ -21,6 +21,8 @@ module Api
           id:           t.id,
           name:         t.name,
           scope:        t.scope,
+          # The fog app the token was minted for; null for a person's own.
+          app:          t.app,
           last_used_at: t.last_used_at,
           expires_at:   t.expires_at,
           created_at:   t.created_at

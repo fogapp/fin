@@ -16,18 +16,28 @@ RSpec.describe SyncSecurityPricesJob, type: :job do
   it "syncs candles through the router-pinned provider and records success" do
     described_class.perform_now(security.id)
 
-    expect(provider).to have_received(:sync_candles).with(security, an_instance_of(InstrumentDataLink), full: true)
+    expect(provider).to have_received(:sync_candles).with(security, an_instance_of(InstrumentDataLink), full: true, since: nil)
     expect(T.unsafe(link).provider).to eq(MarketData::Provider::Tiingo)
     expect(link.last_success_at).to be_present
     expect(security.reload.last_synced_at).to be_present
   end
 
-  it "asks for the compact window once the instrument has candles" do
-    create(:candle, security: security)
+  it "asks for a top-up from the newest stored candle once the instrument has history" do
+    candle = create(:candle, security: security)
 
     described_class.perform_now(security.id)
 
-    expect(provider).to have_received(:sync_candles).with(security, anything, full: false)
+    expect(provider).to have_received(:sync_candles).with(security, anything, full: false, since: candle.date)
+  end
+
+  it "counts an empty answer as the provider not pricing the instrument" do
+    allow(provider).to receive(:sync_candles).and_return(0)
+
+    described_class.perform_now(security.id)
+
+    expect(link.consecutive_failures).to eq(1)
+    expect(link.last_error).to match(/returned no prices for AAPL/)
+    expect(security.reload.last_synced_at).to be_nil
   end
 
   it "skips instruments no provider can price" do

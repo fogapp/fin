@@ -9,7 +9,8 @@ import { TransactionDrawer } from "./TransactionDrawer";
 import { TransactionTable, type TransactionColumn } from "./TransactionTable";
 import { amountColor } from "@/lib/transactions";
 import type { CashTransaction } from "@/api/types";
-import type { ActiveFilter, SortOption } from "@/components/FilterBar";
+import type { Condition } from "@/fog-ui/fog/table-engine";
+import type { SortOption } from "@/lib/transactionTable";
 import { Pagination } from "@/components/ui/pagination";
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
   columns?: TransactionColumn[];
   resetKey?: unknown;
   stickyOffset?: number;
-  initialFilters?: ActiveFilter[];
+  initialFilters?: Condition[];
   /** Forwarded to the desktop table's Office export; the mobile list has no
    *  export control of its own. */
   exportScope?: Record<string, string | number | undefined>;
@@ -28,7 +29,7 @@ const PAGE_SIZE = 100;
 // The mobile list has no sort or filter controls: newest first, filtered only
 // by what the page handed over (e.g. chart drill-down params).
 const SORT: SortOption = { field: "date", dir: "desc" };
-const NO_FILTERS: ActiveFilter[] = [];
+const NO_FILTERS: Condition[] = [];
 
 export function TransactionList({ transactions, isLoading, columns, resetKey, initialFilters }: Props) {
   const { showTransfers } = useTransactionDefaults();

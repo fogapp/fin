@@ -7,6 +7,10 @@ default: &default
     class: Workflows::ScheduleTickJob
     schedule: "every 5 minutes"
     description: "Fires schedule-triggered workflows that are due"
+  warm_response_cache:
+    class: Api::WarmResponseCacheJob
+    schedule: "every 2 minutes"
+    description: "Fills the dashboard page's response-cache entries (dashboard, portfolio chart, one-year net worth) for any household missing them, so a visit after a write or a deploy reads them instead of computing them"
   workflow_monitor_sweep:
     class: Workflows::MonitorSweepJob
     schedule: "every 15 minutes"
@@ -34,7 +38,11 @@ default: &default
   metrics_refresh:
     class: Metrics::RefreshJob
     schedule: "at 6:45am every day"
-    description: "Backfills newly registered metrics and refreshes trailing metric points for every household (after the 1am balance snapshot and 5am market sync, so level metrics see fresh prices)"
+    description: "Backfills newly registered metrics and refreshes trailing metric points for every household (after the 1am balance snapshot and the overnight market sync, so level metrics see fresh prices)"
+  allocation_drift_scan:
+    class: AllocationDriftScanJob
+    schedule: "at 7:05am every day"
+    description: "Publishes allocation.drift_exceeded when an asset class newly drifts outside the household's target band (after the overnight market sync and 6:45am metrics refresh)"
   orphaned_concurrency_sweep:
     class: OrphanedConcurrencySweepJob
     schedule: "every 5 minutes"
@@ -60,8 +68,16 @@ default: &default
     description: "Fans out one per-item Plaid sync job for every active item (before the 6:45am metrics refresh)"
   market_price_sync:
     class: MarketPriceSyncJob
-    schedule: "at 5:00am every day"
-    description: "Daily candles for held/watched/benchmark instruments (metrics_refresh at 6:45am depends on this)"
+    schedule: "every hour at minute 5"
+    description: "Daily candles for benchmark/watched/held instruments that are due. Hourly so a provider's hourly allowance is spread over the day; a run with nothing due costs no requests (metrics_refresh at 6:45am reads the result)"
+  market_quote_sync:
+    class: MarketData::QuoteSyncJob
+    schedule: "every 15 minutes"
+    description: "Batched spot quotes: equities and ETFs during US market hours, crypto every 30 minutes"
+  security_overview_sweep:
+    class: SyncSecurityOverviewJob
+    schedule: "at 6:30am every day"
+    description: "Fills in missing company overviews and renews the oldest (30+ days) for tracked equities, a few per day"
   market_data_cross_check:
     class: MarketData::CrossCheckJob
     schedule: "at 5:40am every day"
@@ -73,7 +89,7 @@ default: &default
   system_audit:
     class: SystemAuditJob
     schedule: "at 6:00am every day"
-    description: "Data-health audit: Plaid staleness/errors, instrument identity, stuck imports, permanently failed background jobs"
+    description: "Data-health audit: Plaid staleness/errors, instrument identity, transactions held twice, stuck imports, permanently failed background jobs"
   recurring_detect:
     class: Recurring::DetectJob
     schedule: "at 6:15am every day"
@@ -82,6 +98,10 @@ default: &default
     class: MonthlyReviewJob
     schedule: "every 1st of the month at 7:15am"
     description: "Publishes review.month_ready per household for the just-closed month (after the 6:45am metrics refresh, so the review page's net-worth numbers are fresh)"
+  goals_reached_scan:
+    class: Goals::ReachedScanJob
+    schedule: "every hour at minute 25"
+    description: "Checks savings goals against today's balances and publishes goal.reached the first time one crosses its target"
   sync_crypto_prices:
     class: SyncCryptoPricesJob
     schedule: "every 4 hours"

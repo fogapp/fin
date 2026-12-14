@@ -12,6 +12,8 @@ module Api
         from, to    = date_param(:from), date_param(:to)
         ytd_from    = Date.current.beginning_of_year
         scope       = InvestmentTransaction.dividends
+        account_ids = account_group_scope
+        scope       = scope.where(account_id: account_ids) if account_ids
         # Same windowing contract as Buys.
         windowed    = in_window(scope, from, to)
         period      = in_window(scope, from || 11.months.ago.beginning_of_month.to_date, to)

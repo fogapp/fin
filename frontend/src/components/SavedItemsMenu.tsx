@@ -2,8 +2,10 @@ import { useState } from "react";
 import { BookMarked, Check, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent, PopoverTrigger } from "@/fog-ui/ui/popover";
 import { cn } from "@/lib/utils";
+import { Hint } from "@/fog-ui/fog/hint";
+import { TableIconButton } from "@/fog-ui/fog/table-filter-bar";
 
 /**
  * The bookmark button that saves the current state under a name and lists the
@@ -56,23 +58,12 @@ export function SavedItemsMenu<T extends { id: string; name: string }>({
   return (
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (next) setName(""); }}>
       <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={cn(
-            activeId
-              ? "text-primary hover:bg-primary/10 hover:text-primary"
-              : "text-muted-foreground hover:text-foreground",
-            className,
-          )}
-          title={`Saved ${noun}s`}
-          aria-label={`Saved ${noun}s`}
-        >
-          <BookMarked size={13} />
-        </Button>
+        <TableIconButton label={`Saved ${noun}s`} on={Boolean(activeId)} className={className}>
+          <BookMarked />
+        </TableIconButton>
       </PopoverTrigger>
 
-      <PopoverContent className="w-60 p-0" aria-label={`Saved ${noun}s`}>
+      <PopoverContent align="end" className="w-60 p-0" aria-label={`Saved ${noun}s`}>
         <div className="border-b p-2">
           <p className="mb-1.5 text-caption font-medium text-muted-foreground">{saveLabel}</p>
           <form onSubmit={submit} className="flex gap-1.5">
@@ -104,14 +95,15 @@ export function SavedItemsMenu<T extends { id: string; name: string }>({
                   <Check size={12} className={cn("shrink-0", activeId === item.id ? "opacity-100" : "opacity-0")} />
                   <span className="truncate">{item.name}</span>
                 </button>
-                <button
-                  onClick={() => onDelete(item)}
-                  className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover:opacity-100"
-                  title={`Delete ${noun}`}
-                  aria-label={`Delete ${noun} ${item.name}`}
-                >
-                  <Trash2 size={12} />
-                </button>
+                <Hint text={`Delete ${noun}`}>
+                  <button
+                    onClick={() => onDelete(item)}
+                    className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-destructive focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group-hover:opacity-100"
+                    aria-label={`Delete ${noun} ${item.name}`}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                </Hint>
               </li>
             ))}
           </ul>

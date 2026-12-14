@@ -11,6 +11,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Issue, ReconciliationAcceptResult } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
+import { Hint } from "@/fog-ui/fog/hint";
 
 /** Reconciliation findings match on key when the API serializes it, falling
  *  back to source (the engine stamps both). */
@@ -148,15 +149,16 @@ export function ReconciliationInbox({ highlighted = false }: { highlighted?: boo
                   Accept balance
                 </Button>
               )}
-              <button
-                onClick={() => dismiss.mutate(finding.id)}
-                disabled={dismiss.isPending}
-                className="h-fit shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50"
-                title="Dismiss"
-                aria-label="Dismiss"
-              >
-                <X size={13} />
-              </button>
+              <Hint text="Dismiss">
+                <button
+                  onClick={() => dismiss.mutate(finding.id)}
+                  disabled={dismiss.isPending}
+                  className="h-fit shrink-0 rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:pointer-events-none disabled:opacity-50"
+                  aria-label="Dismiss"
+                >
+                  <X size={13} />
+                </button>
+              </Hint>
             </div>
           ))}
         </div>

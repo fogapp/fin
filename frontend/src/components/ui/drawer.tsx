@@ -1,9 +1,12 @@
-import * as RadixDialog from "@radix-ui/react-dialog";
+import { useRef } from "react";
 import { X } from "lucide-react";
+import { Dialog as RadixDialog } from "radix-ui";
+import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTitle } from "@/fog-ui/ui/dialog";
 import { cn } from "@/lib/utils";
+import { RememberOpener } from "./opener";
 
 // ── Drawer ────────────────────────────────────────────────────────────────────
-// Right-side sheet built on Radix Dialog (portal, focus trap, scroll lock,
+// Right-side sheet built on fog-ui's dialog (Radix: portal, focus trap, scroll lock,
 // Escape/overlay dismiss, dialog semantics). For overlay-style drawers — the
 // in-flow split-view panel in TransactionTable is a different pattern and
 // intentionally not this component.
@@ -16,13 +19,18 @@ import { cn } from "@/lib/utils";
 //     </DrawerContent>
 //   </Drawer>
 
-export const Drawer = RadixDialog.Root;
+export const Drawer = Dialog;
 
 export function DrawerContent({ className, children, ...props }: React.ComponentPropsWithoutRef<typeof RadixDialog.Content>) {
+  const openerRef = useRef<HTMLElement | null>(null);
   return (
-    <RadixDialog.Portal>
-      <RadixDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+    <DialogPortal>
+      <DialogOverlay className="z-40 bg-black/40" />
       <RadixDialog.Content
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          openerRef.current?.focus();
+        }}
         aria-describedby={undefined}
         className={cn(
           "fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l bg-card text-card-foreground shadow-xl focus:outline-none sm:w-96",
@@ -30,9 +38,10 @@ export function DrawerContent({ className, children, ...props }: React.Component
         )}
         {...props}
       >
+        <RememberOpener intoRef={openerRef} />
         {children}
       </RadixDialog.Content>
-    </RadixDialog.Portal>
+    </DialogPortal>
   );
 }
 
@@ -43,16 +52,16 @@ export function DrawerHeader({ title, className, children }: {
 }) {
   return (
     <div className={cn("flex items-center justify-between border-b px-4 py-3", className)}>
-      <RadixDialog.Title asChild>
+      <DialogTitle asChild>
         <h2 className="text-sm font-medium">{title}</h2>
-      </RadixDialog.Title>
+      </DialogTitle>
       {children}
-      <RadixDialog.Close
+      <DialogClose
         aria-label="Close"
         className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
       >
         <X size={16} />
-      </RadixDialog.Close>
+      </DialogClose>
     </div>
   );
 }

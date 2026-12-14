@@ -202,7 +202,7 @@ describe("Categories: create / edit / delete", () => {
     renderApp({ initialPath: "/categories", initialToken: "tok" });
     await screen.findByText("Food");
 
-    fireEvent.click(screen.getByTitle("New category"));
+    fireEvent.click(screen.getByRole("button", { name: "New category" }));
     fireEvent.change(screen.getByPlaceholderText("Category name"), { target: { value: "Utilities" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 

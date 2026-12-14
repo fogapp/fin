@@ -64,7 +64,9 @@ per theme. Use them as Tailwind utility classes (`bg-*`, `text-*`, `border-*`, `
 
 `positive` / `negative` / `warning` are re-declared brighter for dark-surfaced themes
 in `index.css` (the `[data-theme="dark"], …` block — keep that list in sync with
-`DARK_THEME_IDS`). Use opacity modifiers (`bg-positive/10`, `border-warning/30`) for
+`DARK_THEME_IDS`). In Fin's own three themes (Light, Dark, Eclipse — see §3) the primary
+is the icon's leaf green, so `positive` is re-declared there as a teal: a gain must
+never be mistaken for a link or a button. The other themes keep the emerald. Use opacity modifiers (`bg-positive/10`, `border-warning/30`) for
 subtle tints; the solid token for dots, bars, and icons.
 
 Radius: `--radius-lg` = `0.5rem`. Convention in the primitives:
@@ -87,7 +89,19 @@ Sixteen themes in three structural types (see the `type` field in `useTheme.ts`)
 
 - **light** — light background, light sidebar. `light, sand, forest, rose, ocean, lavender, mint`
 - **dark** — dark background, dark sidebar. `dark, midnight, dusk, slate, ember`
-- **split** — light content area with a **dark sidebar**. `eclipse, sage, plum, copper` (Copper is the default). Split themes add a `[data-theme="x"] [data-sidebar] { … }` block that re-declares the tokens for anything inside the element carrying `data-sidebar`.
+- **split** — light content area with a **dark sidebar**. `eclipse, sage, plum, copper` (Eclipse is the default; `DEFAULT_THEME` in `useTheme.ts`, and the pre-paint script in `index.html`). Split themes add a `[data-theme="x"] [data-sidebar] { … }` block that re-declares the tokens for anything inside the element carrying `data-sidebar`.
+
+**Fin's own themes** are `light`, `dark` and `eclipse`: their palette is taken from the
+app icon. The dark surfaces are the icon tile's greens (`#0B140D` at the page, `#16271A`
+raised and in Eclipse's sidebar), the primary is the brushed mark's green (`#8FC46B` on
+dark, `#447C33` on light), and the light surfaces are white with a faint tint of the same
+hue. The other thirteen are alternatives with palettes of their own.
+
+**The logo** is `components/FinMark`, which paints the `--brand-mark` token: the mark
+drawn for light surfaces by default, and the one for dark surfaces in the dark themes and
+inside a split theme's `[data-sidebar]` (the SVGs are in `src/assets/`). A new dark or
+split theme joins that selector list in `index.css`. `<meta name="theme-color">` follows
+the active theme's `--color-background` (`syncThemeColor` in `useTheme.ts`).
 
 Because the sidebar is themed by overriding the same tokens inside `[data-sidebar]`,
 sidebar components must use the **same** semantic tokens as everything else
@@ -103,7 +117,8 @@ what makes one component render correctly in both light and split themes.
 3. Register it in the `THEMES` array **and** the `ThemeId` union in
    `src/hooks/useTheme.ts` (id, label, type, preview colors; `sidebarBg` for split).
 4. If the theme is dark-surfaced, add its id to `DARK_THEME_IDS` in
-   `src/components/charts/theme.ts` so charts switch to the dark palette.
+   `src/components/charts/theme.ts` so charts switch to the dark palette, and to the
+   `--brand-mark` selector list in `index.css` (a split theme adds its `[data-sidebar]`).
 5. Verify by switching to it in the UI and checking a card, the sidebar, a form, and a chart.
 
 `index.css` and `useTheme.ts` are two hand-maintained lists of the same themes —
@@ -134,11 +149,14 @@ they must always agree. This duplication is the most common drift point; check b
 
 **Location.** Reusable primitives live in `src/components/ui/`
 (`button, card, badge, input, select, textarea, checkbox, label, field, skeleton,
-dialog, drawer, form-dialog, confirm, toast, tabs, empty-state, dropdown-menu, popover,
+dialog, drawer, form-dialog, confirm, toast, segmented, pill, empty-state, dropdown-menu, popover,
 tooltip, pagination, key-value-table`). Feature components live one level
 up in `src/components/` and its subfolders (`charts/`, `layout/`, `holdings/`,
-`market/`, `filter-bar/`, `transaction/`, `import/`, `spend-chart/`). Layout scaffolding (`AppShell`, `Sidebar`, `PageHeader`,
-`SectionRailNav`, `MobileNav`) is in `src/components/layout/`.
+`market/`, `transaction/`, `import/`, `spend-chart/`). Layout scaffolding (`AppShell`, `Sidebar`, `PageHeader`,
+`SectionRail`) is in `src/components/layout/`. The sidebar is fog-ui's
+(`src/fog-ui/`, laid out to fog-ui's SIDEBAR.md): search and the sections, and a
+dock of the account menu (which switches household), the notifications bell and the
+settings cog. On a phone it is a sheet, opened from the bar across the top of the page.
 
 **The primitive layer is mandatory, not optional.** Every one of these concerns has
 exactly one implementation — reach for it instead of hand-rolling:
@@ -149,14 +167,16 @@ exactly one implementation — reach for it instead of hand-rolling:
 | Modals | `ui/dialog` | Radix-based: portal, focus trap, scroll lock, Esc, `aria-modal` built in. |
 | Side sheets | `ui/drawer` | Overlay drawers only; the in-flow split-view panel (TransactionTable) is a separate deliberate pattern. |
 | Destructive confirms | `ui/confirm` → `useConfirm()` | `window.confirm`/`alert` are banned (lint-enforced). |
-| Transient feedback | `ui/toast` → `toast.success/error/info` | One `<Toaster/>` in App.tsx; never a per-page toast. Mutations without a local `onError` auto-toast via the global MutationCache handler. |
+| Transient feedback | `ui/toast` → `toast.success/error/info` | Fin's API over fog-ui's sonner toaster. One `<Toaster/>` in App.tsx; never a per-page toast. Mutations without a local `onError` auto-toast via the global MutationCache handler. |
 | Form fields | `ui/input`, `ui/select`, `ui/textarea`, `ui/checkbox`, `ui/label`, `ui/field` | Every input has a `Label`/`aria-label`; field errors render via `FieldError`. |
-| Tabs / segmented controls | `ui/tabs` | One active-state language: primary-tinted pill. |
+| Segmented controls | `ui/segmented` | A choice that doesn't swap panels (a filter, a setting, a period): toggle buttons, the chosen one pressed. One active-state language: primary-tinted pill (`ui/pill`). |
+| Tabs | fog-ui `tabs` (`@/fog-ui/ui/tabs`) | A strip that swaps the panel below it (a security's history, an import's source, Budget's Month/Year): one `Tabs` around the strip and the panel, `TabsList variant="line"`, triggers styled with `ui/pill` (`pillTab()`, or `SEGMENT_TAB` for the compact group). Tabs that open another page are links, not tabs. |
 | Dropdown menus | `ui/dropdown-menu` | Radix-based; for a list of actions (chart export, household switcher). Content is `rounded-lg border bg-card shadow-md`; `destructive` prop on items for delete actions. |
 | Popovers | `ui/popover` | Radix-based; for panels holding more than actions — a form, a date range, a checklist (notification bell, custom timeframe, table options, `SavedItemsMenu`). Same surface as dropdown menus. Never hand-roll an `absolute` panel with an outside-click listener. |
+| Tables | fog-ui `DataTable` (`@/fog-ui/fog/data-table`) for record lists; fog-ui's table parts (`@/fog-ui/fog/table`) for small static or editable tables; `ui/key-value-table` for label/value lists | Never a hand-written `<table>`. Figures are `numeric` columns; row actions sit in a column whose wrapper has `data-row-click="ignore"`; columns drop out by the table's own width (`hideBelow`). A record list sits in fog-ui's `TableFrame` with `TableFilterBar` on top (`@/fog-ui/fog/table-filter-bar`): filters are conditions on the table's fields (Fin's merchant, category and account pickers are `components/transactionFilterFields`), Display holds grouping, sorts, columns and the page's toggles, and the page's own buttons go in `actions` as `TableIconButton`s. The frame sticks the strip and bulk bar and sets `--fog-table-top`, so a `stickyHeader` sits under them. Bulk actions render inside fog-ui's `BulkBar`, in the frame's `bulk`. |
 | Pagination | `ui/pagination` | `variant="range"` for client-paged rows (with `usePagination`), `variant="simple"` for server-paged lists. |
 | Tooltips | `ui/tooltip` | Radix-based; wrap a cluster in one `TooltipProvider` (150ms delay, skip-delay between triggers); prefer over native `title` for icon-only controls. |
-| Section rails | `layout/SectionRailNav` | The Cashflow/Investments/Settings vertical rail. |
+| Section rails | `layout/SectionRail` | The Cashflow/Investments/Settings vertical rail: fog-ui's tabs, the section's panel beside it; rows that open another page are links under the tabs. |
 | Page headers | `layout/PageHeader` | `level=1` (text-xl) for routed top-level pages, `level=2` (text-base) for panes/sections; `back={{to}}` on detail pages; `subtitle` for the muted line. Discrete header buttons go in `actions` (the pencil menu in the shared cluster: actions → household switcher → bell → avatar); `children` is only for stateful inline controls (steppers, selects, a form's primary submit). |
 | Empty / error / loading | `ui/empty-state`, `PageState`'s `ErrorState` (takes `onRetry`), `ui/skeleton` | Never swallow `isError` into an empty list; never `return null` for a failed section. |
 
@@ -214,9 +234,9 @@ export function Button({ className, variant = "default", size = "md", ...props }
 | Band | Range | What lives there |
 |---|---|---|
 | Page content | `z-10` – `z-20` | A page's own sticky chrome: table filter bars, bulk bars, `<thead>`, sticky first columns. |
-| App chrome | `z-30` | The sticky `PageHeader` and `MobileNav` — always above a page's own content. |
+| App chrome | `z-30` | The sticky `PageHeader` — always above a page's own content. |
 | Overlays | `z-40` – `z-50` | Dialog/drawer/command-palette backdrops (`z-40`) and their panels, tooltips and menus (`z-50`). |
-| Toasts | `z-[60]` | The one `<Toaster/>`, above everything. |
+| Toasts | sonner's own (above everything) | The one `<Toaster/>`. |
 
 The trap: **a positioned element with a z-index is a stacking context**, so a panel
 inside it can never escape its parent's band however high its own z-index is. The sticky
@@ -256,7 +276,7 @@ Charts are the **one** place with their own literal palette, in
   re-reads on `data-theme` changes, so canvas charts follow all themes without their
   own palette. The only literals are `CANVAS_TOKEN_FALLBACKS` in `charts/theme.ts`
   (SSR/jsdom fallbacks — part of the sanctioned exception file). Up/down candle colors
-  come from the `positive`/`negative` tokens; indicator overlays use the categorical
+  come from the `positive`/`negative` tokens (so they are teal/red in Fin's own themes); indicator overlays use the categorical
   palette slots via `useChartTheme()`.
 
 ---
@@ -274,7 +294,7 @@ Charts are the **one** place with their own literal palette, in
 **Don't**
 
 - Hardcode hex/`rgb()`/`style={{color}}` or raw Tailwind palette classes (`bg-blue-500`, `text-green-700`) in app UI — including `.ts` helpers that return class strings.
-- Assume light-mode contrast — check dark and split (Copper) themes.
+- Assume light-mode contrast — check dark and split (Eclipse) themes.
 - Give the sidebar its own hardcoded dark colors; use the shared tokens inside `data-sidebar`.
 - Add or cycle chart colors, or key chart color to rank instead of entity.
 - Set fixed `px` font sizes (breaks the global size scale).
@@ -321,4 +341,4 @@ The intended loop for evolving the design:
 3. **Implement with Claude Code.** It reads `frontend/CLAUDE.md` → this doc, and builds
    against the tokens/conventions instead of inventing styling.
 4. **Review against §7.** Before merging UI, check the diff for hardcoded colors and
-   cross-theme breakage (a quick pass in dark + Copper).
+   cross-theme breakage (a quick pass in dark + Eclipse).

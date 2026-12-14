@@ -10,7 +10,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "@/fog-ui/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 
 /** Page-level account/tag scoping shared by the cashflow analysis sections. */
@@ -89,12 +89,13 @@ export function ScopeFilter({ value, onChange }: {
               </span>
               <ChevronDown size={13} className="shrink-0 text-muted-foreground" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
-              <DropdownMenuLabel>Leave out transactions tagged</DropdownMenuLabel>
+            <DropdownMenuContent align="end" className="max-h-80 min-w-44 overflow-y-auto">
+              <DropdownMenuLabel className="text-xs text-muted-foreground">Leave out transactions tagged</DropdownMenuLabel>
               {(tags ?? []).map((t) => (
                 <DropdownMenuCheckboxItem
                   key={t.id}
                   checked={excluded.has(t.id)}
+                  onSelect={(e) => e.preventDefault()}
                   onCheckedChange={(checked) => toggleExcluded(t.id, checked === true)}
                 >
                   {t.name}

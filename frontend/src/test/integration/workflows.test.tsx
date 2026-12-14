@@ -115,12 +115,12 @@ describe("Workflows: index", () => {
     await screen.findByText("Categorize coffee");
 
     // Family tab: monitors only
-    await userEvent.click(screen.getByRole("tab", { name: /Monitors.*1/ }));
+    await userEvent.click(screen.getByRole("button", { name: /Monitors.*1/ }));
     expect(screen.getByText("Balance monitor")).toBeInTheDocument();
     expect(screen.queryByText("Categorize coffee")).not.toBeInTheDocument();
 
     // Back to all + paused-only status (w2 Balance monitor is inactive)
-    await userEvent.click(screen.getByRole("tab", { name: /All.*2/ }));
+    await userEvent.click(screen.getByRole("button", { name: /All.*2/ }));
     fireEvent.change(screen.getByLabelText("Filter by status"), { target: { value: "paused" } });
     expect(screen.getByText("Balance monitor")).toBeInTheDocument();
     expect(screen.queryByText("Categorize coffee")).not.toBeInTheDocument();

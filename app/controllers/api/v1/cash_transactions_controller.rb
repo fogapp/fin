@@ -5,8 +5,16 @@ module Api
     class CashTransactionsController < BaseController
       renders_with Api::Render::CashTransaction
 
+      rescue_from CashTransactions::ChangeFeed::InvalidCursor, with: :render_bad_request
+
       def index
         render json: renderer.index
+      end
+
+      # The change feed: rows in the order they last changed, resumed from
+      # the cursor the previous page answered (CashTransactions::ChangeFeed).
+      def changes
+        render json: renderer.changes
       end
 
       def show

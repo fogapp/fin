@@ -43,3 +43,23 @@ RSpec.describe Positions::ResolvedCostBasis do
     expect(described_class.new([ security.id ]).lot_coverage(security.id, quantity: 100.0)).to eq(0.25)
   end
 end
+
+RSpec.describe Positions::CostBasisCalculator do
+  let(:security) { create(:security) }
+  let(:account)  { create(:account) }
+
+  it "averages in current share units, so a split doesn't inflate the per-share cost" do
+    create(:investment_transaction, security: security, account: account, transaction_type: create(:transaction_type, :purchase),
+           quantity: 10, amount_usd: -1000, trade_date: Date.new(2026, 1, 5))
+    CorporateAction.create!(security: security, kind: "split", ratio: 4, ex_date: Date.new(2026, 2, 1), source: "tiingo")
+    create(:investment_transaction, security: security, account: account, transaction_type: create(:transaction_type, :sale),
+           quantity: -20, amount_usd: 900, trade_date: Date.new(2026, 3, 5))
+
+    coverage = described_class.new([ security.id ]).coverage(security.id, current_quantity: 20.0)
+
+    expect(coverage.bought_quantity).to eq(40.0)
+    expect(coverage.sold_quantity).to eq(20.0)
+    expect(coverage.avg_cost_per_share).to eq(25.0)
+    expect(coverage.cost_basis).to eq(500.0)
+  end
+end

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { Landmark, Upload, ChevronRight, ChevronDown, Pencil, RefreshCw, CreditCard } from "lucide-react";
+import { Landmark, Upload, ChevronRight, ChevronDown, Pencil, RefreshCw, CreditCard, Layers } from "lucide-react";
 import { MasterDetailShell } from "@/components/MasterDetailShell";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { NewAccountForm } from "@/components/NewAccountForm";
 import { CsvUploadModal } from "@/components/CsvUploadModal";
+import { AccountGroupsDialog } from "@/components/account-groups/AccountGroupsDialog";
 import { queries } from "@/api/queries";
 import { api } from "@/api/client";
 import { StatRibbon } from "@/components/StatRibbon";
@@ -23,8 +24,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ChartLabel, LineChart } from "@/components/charts";
 import { SpendChartCard } from "@/components/spend-chart";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import type { Account, AccountWithStats } from "@/api/types";
+import type { Account, AccountGroup, AccountWithStats } from "@/api/types";
 import { invalidate, keys } from "@/api/keys";
+import { toCondition } from "@/lib/transactionTable";
 // InvestmentTransaction type used via queries.accountInvestmentTransactions
 
 export function Accounts() {
@@ -44,6 +46,9 @@ export function Accounts() {
   }
 
   const { data: accounts = [], isLoading, isError, refetch } = useQuery(queries.accounts());
+  const { data: groups = [] } = useQuery(queries.accountGroups());
+  // undefined: closed; null: open on the first group; an id: open on that group.
+  const [groupsDialog, setGroupsDialog] = useState<string | null | undefined>(undefined);
 
   // Group by broker when not searching
   const byBroker = accounts.reduce<Record<string, AccountWithStats[]>>((acc, a) => {
@@ -52,6 +57,10 @@ export function Accounts() {
   }, {});
 
   return (
+    <>
+    {groupsDialog !== undefined && (
+      <AccountGroupsDialog initialGroupId={groupsDialog} onClose={() => setGroupsDialog(undefined)} />
+    )}
     <MasterDetailShell
       title="Accounts"
       noun="account"
@@ -78,7 +87,8 @@ export function Accounts() {
             )}
           </>
         ) : (
-          Object.entries(byBroker).map(([broker, brokerAccounts]) => {
+          <>
+          {Object.entries(byBroker).map(([broker, brokerAccounts]) => {
             const collapsed = collapsedBrokers.has(broker);
             return (
               <div key={broker}>
@@ -99,11 +109,44 @@ export function Accounts() {
                 ))}
               </div>
             );
-          })
+          })}
+          <GroupsSection groups={groups} onOpen={setGroupsDialog} />
+          </>
         )
       }
-      renderDetail={(id) => <AccountDetail id={id} accounts={accounts} />}
+      renderDetail={(id) => <AccountDetail id={id} accounts={accounts} onManageGroups={() => setGroupsDialog(null)} />}
     />
+    </>
+  );
+}
+
+/** The household's account groups under the broker list: each opens the
+ *  groups dialog on itself, and "Manage" (or "New") opens it at the top. */
+function GroupsSection({ groups, onOpen }: {
+  groups: AccountGroup[];
+  onOpen: (groupId: string | null) => void;
+}) {
+  return (
+    <div className="mt-2 border-t pb-2">
+      <div className="flex items-center justify-between px-3 pb-1 pt-3">
+        <span className="text-tiny font-semibold uppercase tracking-wider text-muted-foreground">Groups</span>
+        <Button variant="ghost" size="xs" className="text-muted-foreground hover:text-foreground" onClick={() => onOpen(null)}>
+          <Layers size={12} /> {groups.length > 0 ? "Manage" : "New group"}
+        </Button>
+      </div>
+      {groups.map((g) => (
+        <button
+          key={g.id}
+          onClick={() => onOpen(g.id)}
+          className="flex w-full items-center justify-between px-4 py-2 text-left text-sm transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+        >
+          <span className="truncate">{g.name}</span>
+          <span className="ml-2 shrink-0 text-xs text-muted-foreground">
+            {g.account_ids.length} {g.account_ids.length === 1 ? "account" : "accounts"}
+          </span>
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -136,7 +179,11 @@ function AccountRow({ account, selected, highlighted = false, onClick }: {
   );
 }
 
-function AccountDetail({ id, accounts }: { id: string; accounts: AccountWithStats[] }) {
+function AccountDetail({ id, accounts, onManageGroups }: {
+  id: string;
+  accounts: AccountWithStats[];
+  onManageGroups: () => void;
+}) {
   const account = accounts.find((a) => a.id === id);
   const navigate = useNavigate();
   const { data: transactions = [], isLoading: txLoading } = useQuery(queries.accountTransactions(id));
@@ -223,6 +270,7 @@ function AccountDetail({ id, accounts }: { id: string; accounts: AccountWithStat
             disabled: syncPlaid.isPending,
           } ] : []),
           { label: "Import transactions", icon: Upload, onSelect: () => setShowUpload(true) },
+          { label: "Account groups", icon: Layers, onSelect: onManageGroups },
           ...(account.linked_loan_id == null ? [ {
             label: "Set up as loan",
             icon: CreditCard,
@@ -233,6 +281,9 @@ function AccountDetail({ id, accounts }: { id: string; accounts: AccountWithStat
         {account.account_type && (
           <Badge variant="outline" className="capitalize text-xs">{account.account_type}</Badge>
         )}
+        {(account.account_groups ?? []).map((g) => (
+          <Badge key={g.id} className="text-xs">{g.name}</Badge>
+        ))}
       </PageHeader>
 
       {editing && (
@@ -333,6 +384,7 @@ function AccountDetail({ id, accounts }: { id: string; accounts: AccountWithStat
               xKey="date"
               height={160}
               area
+              yDomain="fit"
             />
           </div>
         )}
@@ -363,7 +415,7 @@ function AccountDetail({ id, accounts }: { id: string; accounts: AccountWithStat
                   columns={["date", "description", "merchant", "category", "amount"]}
                   resetKey={`${id}-${monthFilter}`}
                   exportScope={{ account_id: id }}
-                  initialFilters={monthFilter ? [{ _key: 1, field: "transaction_date", operator: "month", value: monthFilter }] : []}
+                  initialFilters={monthFilter ? [toCondition({ field: "transaction_date", operator: "month", value: monthFilter })] : []}
                 />
               </CardContent>
             </Card>

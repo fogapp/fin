@@ -79,6 +79,20 @@ class SigninAdapter
       summary: "#{user.email} now signs in with #{identity.handle.presence || 'a provider'} at #{identity.issuer}")
   end
 
+  # fog renewed its identity since this person last signed in, and vouches
+  # (fog_previous_sub) for the subject this account was linked by: the link
+  # moves to the new one. The kit never carries a visitor, nor onto one.
+  sig { params(user: User, identity: FogClient::Signin::Identity, from: String).void }
+  def carry!(user, identity, from:)
+    linked = Identity.find_by(user: user, issuer: identity.issuer, subject: from)
+    return link!(user, identity) if linked.nil?
+
+    linked.update!(subject: identity.subject)
+    Activity.record(source: "signin", event: "signin.carried", subject: user,
+      household_id: user.household_memberships.order(:created_at).pick(:household_id),
+      summary: "#{user.email}'s sign-in was carried over after #{identity.issuer} renewed its identity")
+  end
+
   # Fin has no passwords: the link page proves an account with a passkey
   # instead (account_from_request).
   sig { params(login: String, password: String).returns(T.nilable(User)) }
@@ -126,6 +140,17 @@ class SigninAdapter
     end
 
     membership.update!(role: new_role)
+  end
+
+  # Every sign-in: the name and picture are fog's (fog:docs/signin-contract.md
+  # › Profile), so a rename or a new picture there shows here after the next
+  # sign-in. A blank name keeps the one Fin has; no picture means initials.
+  sig { params(user: User, identity: FogClient::Signin::Identity).void }
+  def refresh_profile!(user, identity)
+    name = identity.name
+    user.name = name if name.present?
+    user.avatar_url = identity.picture
+    user.save! if user.changed?
   end
 
   # A session in the household the person joined first, as a passkey

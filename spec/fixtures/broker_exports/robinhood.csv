@@ -1,0 +1,15 @@
+"Activity Date","Process Date","Settle Date","Instrument","Description","Trans Code","Quantity","Price","Amount"
+"3/26/2026","3/26/2026","3/27/2026","SOFI","SoFi Technologies
+CUSIP: 83406F102","Sell","5","$15.12","$75.59"
+"3/16/2026","3/16/2026","3/16/2026","AAPL","Cash Div: R/D 2026-03-12 P/D 2026-03-16 - 10 shares at 0.26","CDIV","","","$2.60"
+"3/16/2026","3/16/2026","3/16/2026","AAPL","Dividend Reinvestment","Buy","0.0108","$240.74","($2.60)"
+"3/10/2026","3/10/2026","3/10/2026","TSM","Foreign Tax Withheld at Source","DTAX","","","($0.54)"
+"3/5/2026","3/5/2026","3/5/2026","","Gold Subscription Fee","GOLD","","","($5.00)"
+"2/20/2026","2/20/2026","2/23/2026","HIMS","HIMS 3/20/2026 Put $21.00","BTO","1","$1.50","($150.04)"
+"2/12/2026","2/12/2026","2/12/2026","NVDA","NVIDIA
+CUSIP: 67066G104","ACATI","4","","$0.00"
+"2/5/2026","2/5/2026","2/6/2026","AMZN","Amazon
+CUSIP: 023135106","Buy","2","$201.91","($403.82)"
+"2/2/2026","2/2/2026","2/2/2026","","ACH Deposit","ACH","","","$6,000.00"
+""
+"","","","","","","","","","The data provided is for informational purposes only. Please consult a professional tax service or personal tax advisor if you need instructions on how to calculate cost basis or questions regarding your specific tax situation. Reminder: This data does not include Robinhood Crypto or Robinhood Spending activity."

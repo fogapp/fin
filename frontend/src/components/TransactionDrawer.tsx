@@ -11,6 +11,7 @@ import { MerchantCombobox } from "@/components/MerchantCombobox";
 import { CategoryCombobox } from "@/components/CategoryCombobox";
 import { QuickAutomationModal } from "@/components/QuickAutomationModal";
 import { TransactionTags } from "@/components/transaction/TransactionTags";
+import { TransactionLinks } from "@/components/transaction/TransactionLinks";
 import { TransferTools } from "@/components/transaction/TransferTools";
 import { useTransferState } from "@/components/transaction/useTransferState";
 import { amountColor, transferKindLabel } from "@/lib/transactions";
@@ -18,6 +19,7 @@ import { searchEngineById, searchUrl } from "@/lib/searchEngines";
 import { useTransactionDefaults } from "@/hooks/useTransactionDefaults";
 import { useTransactionMutations } from "@/hooks/mutations/useTransactionMutations";
 import type { CashTransaction, SimilarTransaction } from "@/api/types";
+import { Hint } from "@/fog-ui/fog/hint";
 
 // ── Drawer ────────────────────────────────────────────────────────────────────
 
@@ -60,23 +62,26 @@ export function TransactionDrawer({ tx, headerHeight, onClose, onPrev, onNext, o
         <div data-sidebar className="flex items-center justify-between border-b bg-card px-3 text-card-foreground" style={headerHeight ? { height: headerHeight } : undefined}>
           <div className="flex items-center gap-1.5">
             <p className="text-xs font-medium">Transaction</p>
-            <button
-              onClick={() => { onClose(); navigate(`/transactions/${tx.id}`); }}
-              className="rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              title="Open full detail page"
-              aria-label="Open full detail page"
-            >
-              <ArrowUpRight size={14} />
-            </button>
+            <Hint text="Open full detail page">
+              <button
+                onClick={() => { onClose(); navigate(`/transactions/${tx.id}`); }}
+                className="rounded p-0.5 text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Open full detail page"
+              >
+                <ArrowUpRight size={14} />
+              </button>
+            </Hint>
           </div>
           <div className="flex items-center gap-1">
-            <button
-              onClick={onClose}
-              className="rounded p-0.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              aria-label="Close"
-            >
-              <X size={15} />
-            </button>
+            <Hint text="Close">
+              <button
+                onClick={onClose}
+                className="rounded p-0.5 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                aria-label="Close"
+              >
+                <X size={15} />
+              </button>
+            </Hint>
           </div>
         </div>
 
@@ -145,6 +150,8 @@ export function TransactionDrawer({ tx, headerHeight, onClose, onPrev, onNext, o
 
           <TransactionTags tx={tx} />
 
+          <TransactionLinks tx={tx} />
+
           <div className="border-t" />
 
           {/* Fields */}
@@ -177,14 +184,15 @@ export function TransactionDrawer({ tx, headerHeight, onClose, onPrev, onNext, o
                   ) : (
                     <span className="text-sm text-muted-foreground">—</span>
                   )}
-                  <button
-                    onClick={() => setEditingMerchant(true)}
-                    className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    title="Edit merchant"
-                    aria-label="Edit merchant"
-                  >
-                    <Pencil size={12} />
-                  </button>
+                  <Hint text="Edit merchant">
+                    <button
+                      onClick={() => setEditingMerchant(true)}
+                      className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      aria-label="Edit merchant"
+                    >
+                      <Pencil size={12} />
+                    </button>
+                  </Hint>
                 </div>
               )}
             </div>
@@ -233,14 +241,15 @@ export function TransactionDrawer({ tx, headerHeight, onClose, onPrev, onNext, o
                       ) : (
                         <span className="text-sm text-muted-foreground">—</span>
                       )}
-                      <button
-                        onClick={() => setEditingCategory(true)}
-                        className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        title="Edit category"
-                        aria-label="Edit category"
-                      >
-                        <Pencil size={12} />
-                      </button>
+                      <Hint text="Edit category">
+                        <button
+                          onClick={() => setEditingCategory(true)}
+                          className="shrink-0 rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          aria-label="Edit category"
+                        >
+                          <Pencil size={12} />
+                        </button>
+                      </Hint>
                     </div>
                   </div>
                 </>

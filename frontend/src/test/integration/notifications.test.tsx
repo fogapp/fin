@@ -58,14 +58,14 @@ describe("Notification bell", () => {
   it("shows the unread count badge", async () => {
     renderApp({ initialPath: "/workflows", initialToken: "tok" });
 
-    expect(await screen.findByRole("button", { name: "Notifications (2 unread)" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Notifications, 2 unread" })).toBeInTheDocument();
     expect(screen.getByText("2")).toBeInTheDocument();
   });
 
   it("opens a panel listing notifications and marks one read on click", async () => {
     renderApp({ initialPath: "/workflows", initialToken: "tok" });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Notifications (2 unread)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Notifications, 2 unread" }));
 
     expect(await screen.findByText("Low balance")).toBeInTheDocument();
     expect(screen.getByText("Checking fell below $500")).toBeInTheDocument();
@@ -82,7 +82,7 @@ describe("Notification bell", () => {
   it("does not POST when clicking an already-read notification", async () => {
     renderApp({ initialPath: "/workflows", initialToken: "tok" });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Notifications (2 unread)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Notifications, 2 unread" }));
     await userEvent.click(await screen.findByText("Old news"));
 
     expect(apiMock.post).not.toHaveBeenCalled();
@@ -91,7 +91,7 @@ describe("Notification bell", () => {
   it("'Mark all read' POSTs /notifications/read_all", async () => {
     renderApp({ initialPath: "/workflows", initialToken: "tok" });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Notifications (2 unread)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Notifications, 2 unread" }));
     await userEvent.click(screen.getByRole("button", { name: "Mark all read" }));
 
     await waitFor(() => {
@@ -117,7 +117,7 @@ describe("Notification bell", () => {
 
     renderApp({ initialPath: "/workflows", initialToken: "tok" });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Notifications (1 unread)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Notifications, 1 unread" }));
     await userEvent.click(await screen.findByText("Your July 2026 review is ready"));
 
     expect(await screen.findByRole("heading", { name: "Review · July 2026" })).toBeInTheDocument();
@@ -146,7 +146,7 @@ describe("Notification bell", () => {
     });
 
     renderApp({ initialPath: "/workflows", initialToken: "tok" });
-    await userEvent.click(await screen.findByRole("button", { name: "Notifications (3 unread)" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Notifications, 3 unread" }));
 
     const dotFor = async (title: string) =>
       (await screen.findByText(title)).closest("button")!.querySelector("span.rounded-full")!;

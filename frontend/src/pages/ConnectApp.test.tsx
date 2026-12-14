@@ -19,7 +19,7 @@ const apiMock = vi.mocked(api);
 
 const ASKED = {
   consumer: "newtab",
-  offer: { id: "finance", title: "Finances", blurb: "This app can read the household's accounts and change nothing." },
+  offer: { id: "finance", title: "Finances", blurb: "This app can read the household's accounts and change nothing.", scope: "read" },
   state: "pending",
   expires_at: "2026-10-14T12:30:00Z",
 };
@@ -42,6 +42,19 @@ afterEach(() => {
 });
 
 describe("/connect/<ticket>", () => {
+  it("does not call a filing token read-only", async () => {
+    apiMock.get.mockResolvedValue({
+      ...ASKED,
+      consumer: "clerk",
+      offer: { id: "filing", title: "Filing", blurb: "This app can read Fin and attach links to transactions.", scope: "filing" },
+    } as never);
+    renderApp({ initialPath: "/connect/t1", initialToken: "session" });
+
+    expect(await screen.findByRole("heading", { name: "Let clerk read Fin and link transactions?" })).toBeInTheDocument();
+    expect(screen.getByText(/can read Fin and attach links to transactions, listed with your API tokens/)).toBeInTheDocument();
+    expect(screen.queryByText(/read-only token/)).not.toBeInTheDocument();
+  });
+
   it("shows who is asking and what it grants, and approval goes back to fog", async () => {
     apiMock.get.mockResolvedValue(ASKED as never);
     apiMock.post.mockResolvedValue({

@@ -15,11 +15,24 @@ module Valuation
   class PerformanceMetrics
     extend T::Sig
 
+    # [previous date, date, flow-adjusted return over (previous, date]]
+    DatedReturn = T.type_alias { [ Date, Date, Float ] }
+
     sig { params(values: T::Hash[Date, Float], flows: T::Hash[Date, Float]).void }
     def initialize(values:, flows: {})
       @dates  = T.let(values.keys.sort, T::Array[Date])
       @values = values
       @flows  = flows
+    end
+
+    sig { returns(T.nilable(Date)) }
+    def first_date
+      @dates.first
+    end
+
+    sig { returns(T.nilable(Date)) }
+    def last_date
+      @dates.last
     end
 
     sig { returns(T.nilable(Float)) }
@@ -50,16 +63,32 @@ module Valuation
     def twr
       return nil if @dates.size < 2
 
-      growth = 1.0
-      @dates.each_cons(2) do |pair|
-        prev_date = T.must(pair.first)
-        date      = T.must(pair.last)
-        base      = T.must(@values[prev_date]) + flow_between(prev_date, date)
-        next if base <= 0
+      daily_returns.reduce(1.0) { |growth, (_, _, r)| growth * (1.0 + r) } - 1.0
+    end
 
-        growth *= T.must(@values[date]) / base
+    # The flow-adjusted return series TWR links: one [previous date, date,
+    # return] per consecutive pair of values, skipping the pairs whose base
+    # is non-positive. Risk metrics (RiskMetrics) are computed from these
+    # same returns, so a contribution never reads as a gain there either.
+    sig { returns(T::Array[DatedReturn]) }
+    def daily_returns
+      returns_over(@dates)
+    end
+
+    # daily_returns sampled on weekdays, minus the days nothing moved — the
+    # series volatility is measured on. PortfolioSeries is dense over
+    # calendar days and carries values over weekends and holidays, so its raw
+    # returns are padded with zeros that would understate volatility against
+    # a 252-trading-day year. Weekend moves (crypto) fold into Monday's
+    # return, the same way flow_between folds their flows. A weekday whose
+    # value didn't change with no flow is a day without prices (a holiday, a
+    # sync gap) and is dropped rather than counted as a flat day.
+    sig { returns(T::Array[DatedReturn]) }
+    def trading_day_returns
+      weekdays = @dates.reject { |d| d.saturday? || d.sunday? }
+      returns_over(weekdays).reject do |prev_date, date, r|
+        r.zero? && flow_between(prev_date, date).zero?
       end
-      growth - 1.0
     end
 
     # (1+TWR)^(365/days) - 1. Sub-year windows are returned unannualized
@@ -101,6 +130,18 @@ module Valuation
     end
 
     private
+
+    sig { params(dates: T::Array[Date]).returns(T::Array[DatedReturn]) }
+    def returns_over(dates)
+      dates.each_cons(2).filter_map do |pair|
+        prev_date = T.must(pair.first)
+        date      = T.must(pair.last)
+        base      = T.must(@values[prev_date]) + flow_between(prev_date, date)
+        next if base <= 0
+
+        [ prev_date, date, (T.must(@values[date]) / base) - 1.0 ]
+      end
+    end
 
     # Net external flow on the open interval (prev, current] — daily series
     # normally make this a single day's flow, but sparse series (weekends,

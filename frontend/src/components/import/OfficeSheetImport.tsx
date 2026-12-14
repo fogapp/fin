@@ -230,6 +230,9 @@ function ImportResult({ result, title, onAnother, onClose }: {
             <Stat label="Errors" value={result.error_count ?? 0} bad />
           </dl>
         )}
+        {result.notes && (
+          <p className="whitespace-pre-wrap text-xs text-muted-foreground">{result.notes}</p>
+        )}
         {result.error_log && (
           <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/30 p-2 text-xs text-destructive">{result.error_log}</pre>
         )}

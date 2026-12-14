@@ -9,13 +9,13 @@ class SyncSecurityOverviewJob
   class << self
     sig do
       params(
-        security_id: ::String,
+        security_id: T.nilable(::String),
         block: T.nilable(T.proc.params(job: SyncSecurityOverviewJob).void)
       ).returns(T.any(SyncSecurityOverviewJob, FalseClass))
     end
-    def perform_later(security_id, &block); end
+    def perform_later(security_id = T.unsafe(nil), &block); end
 
-    sig { params(security_id: ::String).void }
-    def perform_now(security_id); end
+    sig { params(security_id: T.nilable(::String)).void }
+    def perform_now(security_id = T.unsafe(nil)); end
   end
 end

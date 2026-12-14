@@ -50,6 +50,32 @@ module FogBackup
       read_json(artifact_info_path(job_id))
     end
 
+    # Passphrase-encrypted copies of manual artifacts, each made for one
+    # download (Settings → Backup). Kept apart from backup_root so they never
+    # read as jobs or keep a job's directory looking fresh. `copy_id` is
+    # random hex, named by the download ticket; a copy is ciphertext, and
+    # goes once ENCRYPTED_COPY_TTL passes or its job is deleted.
+    ENCRYPTED_COPY_TTL = T.let(15.minutes, ActiveSupport::Duration)
+
+    sig { returns(Pathname) }
+    def self.encrypted_root = root.join("downloads")
+
+    sig { params(job_id: String, copy_id: String).returns(Pathname) }
+    def self.encrypted_copy_path(job_id, copy_id) = encrypted_root.join("#{job_id}-#{copy_id}.tar.enc")
+
+    # `job_id` with `all: true` removes that job's copies whatever their age
+    # (a new copy replaces the last, a deleted job takes its copies along).
+    sig { params(job_id: T.nilable(String), all: T::Boolean).void }
+    def self.sweep_encrypted_copies!(job_id: nil, all: false)
+      return unless encrypted_root.exist?
+
+      encrypted_root.glob(job_id ? "#{job_id}-*" : "*").each do |copy|
+        FileUtils.rm_f(copy) if all || copy.mtime < ENCRYPTED_COPY_TTL.ago
+      rescue Errno::ENOENT
+        nil # a concurrent sweep got there first
+      end
+    end
+
     sig { params(job_id: String).returns(Pathname) }
     def self.status_path(job_id) = job_dir(job_id).join("status.json")
 
@@ -133,6 +159,11 @@ module FogBackup
 
     sig { returns(Pathname) }
     def self.pending_marker = restore_root.join("pending.json")
+
+    # Where an encrypted upload is decrypted to before it replaces
+    # pending_artifact (Envelope.decrypt_file writes beside it and renames).
+    sig { returns(Pathname) }
+    def self.decrypted_artifact = restore_root.join("pending.decrypted.tar")
 
     sig { returns(Pathname) }
     def self.receipt_path = restore_root.join("receipt.json")

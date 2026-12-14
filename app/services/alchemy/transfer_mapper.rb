@@ -92,7 +92,8 @@ module Alchemy
         cost_usd:         amount,
         local_currency:   "USD",
         description:      description(direction, from, to, value),
-        source_row_hash:  hash
+        source_row_hash:  hash,
+        origin:           LedgerOrigin::ONCHAIN
       )
       @context.record_row!(hash)
       link_self_transfer(txn, direction, direction == :in ? from : to, hash)

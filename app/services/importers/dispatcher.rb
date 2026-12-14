@@ -4,7 +4,9 @@ require "csv"
 
 module Importers
   # Peeks at the CSV's first row, sets csv_import.kind, and delegates to the
-  # matching importer.
+  # matching importer. A broker's own transaction export (Importers::Presets)
+  # is recognised first, wherever its header sits under the export's
+  # preamble, or taken as the preset the import names.
   class Dispatcher < T::Struct
     class UnknownFormatError < StandardError; end
 
@@ -16,11 +18,20 @@ module Importers
     # csv_import.broker_name through), not a Broker record.
     const :default_broker, T.nilable(String), default: nil
     const :target_account, T.nilable(Account), default: nil
+    # A preset key chosen by the person importing; csv_import.preset
+    # otherwise. Nil detects.
+    const :preset, T.nilable(String), default: nil
 
     # Returns whatever the delegated importer's #call returns
     # (Importers::Result in production; specs stub the importers).
     sig { returns(T.untyped) }
     def call
+      if (chosen = self.class.preset_for(Presets.lines(Presets.read(source)), preset || csv_import&.preset))
+        csv_import&.update!(kind: Kind::Transactions.serialize, preset: chosen.key)
+        return Importers::BrokerExportCsv.new(source: source, preset: chosen, csv_import: csv_import,
+                                              target_account: target_account).call
+      end
+
       headers = read_headers
       kind = self.class.kind_for(headers)
       csv_import&.update!(kind: kind.serialize)
@@ -41,6 +52,23 @@ module Importers
       else
         T.absurd(kind)
       end
+    end
+
+    # The broker preset to read `lines` with: the one named (whether or not
+    # its header is found — BrokerExportCsv says so), else the only one
+    # whose header the file has. Nil for a file no preset recognises.
+    sig { params(lines: T::Array[String], key: T.nilable(String)).returns(T.nilable(Presets::Preset)) }
+    def self.preset_for(lines, key)
+      if key.present?
+        return Presets.find(key) || raise(UnknownFormatError, "There's no broker preset called “#{key}”.")
+      end
+
+      found = Presets.detect(lines)
+      if found.size > 1
+        raise UnknownFormatError, "This file matches more than one broker's export (#{found.map(&:label).join(', ')}) — " \
+                                  "pick which broker it came from."
+      end
+      found.first
     end
 
     sig { params(headers: T::Array[T.nilable(String)]).returns(Kind) }

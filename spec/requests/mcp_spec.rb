@@ -95,6 +95,40 @@ RSpec.describe "MCP endpoint", type: :request do
       expect(rows.map { |r| r["id"] }).to include(account.id)
     end
 
+    describe "account groups" do
+      let(:checking) { create(:account, account_type: "Checking", balance: 1_000, balance_usd: 1_000) }
+      let(:savings)  { create(:account, account_type: "Savings",  balance: 5_000, balance_usd: 5_000) }
+      let!(:group)   { AccountGroups::Save.call(AccountGroup.new, name: "Everyday", account_ids: [ checking.id ]) }
+
+      def call(name, arguments = {})
+        post "/mcp", params: rpc("tools/call", { name: name, arguments: arguments }), headers: headers
+        response.parsed_body["result"]
+      end
+
+      it "lists each account's groups" do
+        savings
+        rows = JSON.parse(call("list_accounts").dig("content", 0, "text")).index_by { |r| r["id"] }
+
+        expect(rows[checking.id]["account_groups"]).to eq([ { "id" => group.id, "name" => "Everyday" } ])
+        expect(rows[savings.id]["account_groups"]).to eq([])
+      end
+
+      it "narrows get_net_worth to a group and breaks the whole down by group" do
+        savings
+        whole = JSON.parse(call("get_net_worth").dig("content", 0, "text"))
+        expect(whole.dig("stats", "net_worth")).to eq(6_000.0)
+        expect(whole["account_groups"].sole).to include("name" => "Everyday", "value" => 1_000.0)
+
+        scoped = JSON.parse(call("get_net_worth", { account_group_id: group.id }).dig("content", 0, "text"))
+        expect(scoped.dig("stats", "net_worth")).to eq(1_000.0)
+      end
+
+      it "answers an unknown group with a tool error" do
+        result = call("get_net_worth", { account_group_id: SecureRandom.uuid })
+        expect(result["isError"]).to be(true)
+      end
+    end
+
     it "filters transactions by description and honors the limit" do
       create(:cash_transaction, description: "Blue Bottle Coffee", amount: -6.5)
       create(:cash_transaction, description: "Paycheck", amount: 2500)
@@ -107,6 +141,73 @@ RSpec.describe "MCP endpoint", type: :request do
       rows = JSON.parse(response.parsed_body.dig("result", "content", 0, "text"))
       expect(rows.length).to eq(1)
       expect(rows.first["description"]).to eq("Blue Bottle Coffee")
+    end
+
+    it "adds allocation drift to the dashboard" do
+      create(:position_snapshot, asset_class: "Equity", market_value: 8_000)
+      create(:position_snapshot, asset_class: "Fixed Income", market_value: 2_000)
+      AllocationTarget.create!(targets: { "Equity" => 60, "Fixed Income" => 40 })
+
+      post "/mcp", params: rpc("tools/call", { name: "get_dashboard", arguments: {} }), headers: headers
+
+      body = JSON.parse(response.parsed_body.dig("result", "content", 0, "text"))
+      expect(body).to have_key("allocation")
+      # Still one payload for an MCP client, though REST serves the chart apart.
+      expect(body["portfolio_chart"]).to be_a(Hash)
+      expect(body.dig("allocation_drift", "out_of_band_count")).to eq(2)
+      expect(body.dig("allocation_drift", "classes").map { |c| [ c["asset_class"], c["drift_pct"] ] })
+        .to contain_exactly([ "Equity", 20.0 ], [ "Fixed Income", -20.0 ])
+    end
+
+    describe "search_transactions amount filters" do
+      def search(arguments)
+        post "/mcp", params: rpc("tools/call", { name: "search_transactions", arguments: arguments }), headers: headers
+        response.parsed_body["result"]
+      end
+
+      def amounts(arguments) = JSON.parse(search(arguments).dig("content", 0, "text")).map { |r| r["amount"] }
+
+      before do
+        create(:cash_transaction, amount: -245.00, transaction_date: Date.new(2026, 11, 12))
+        create(:cash_transaction, amount: 245.00,  transaction_date: Date.new(2026, 11, 20))
+        create(:cash_transaction, amount: -245.10, transaction_date: Date.new(2026, 11, 12))
+        create(:cash_transaction, amount: -12.00,  transaction_date: Date.new(2026, 11, 12))
+      end
+
+      it "declares amount_abs, amount_abs_min and amount_abs_max as optional numbers" do
+        post "/mcp", params: rpc("tools/list"), headers: headers
+        tool = response.parsed_body.dig("result", "tools").find { |t| t["name"] == "search_transactions" }
+
+        expect(tool.dig("inputSchema", "properties").slice("amount_abs", "amount_abs_min", "amount_abs_max").values)
+          .to all(include("type" => "number"))
+        expect(tool.dig("inputSchema", "required").to_a).to be_empty
+      end
+
+      it "matches the absolute amount exactly, to the cent" do
+        expect(amounts(amount_abs: 245)).to contain_exactly(-245.0, 245.0)
+        expect(amounts(amount_abs: 245.0)).to contain_exactly(-245.0, 245.0)
+        expect(amounts(amount_abs: 245.1)).to eq([ -245.1 ])
+      end
+
+      it "bounds it, and combines with the dates" do
+        expect(amounts(amount_abs_min: 100, amount_abs_max: 245.05)).to contain_exactly(-245.0, 245.0)
+        expect(amounts(amount_abs: 245, start_date: "2026-11-09", end_date: "2026-11-15")).to eq([ -245.0 ])
+      end
+
+      it "serves the same rows as REST, with link, posted and links" do
+        txn = CashTransaction.find_by!(amount: -245.10)
+        create(:transaction_link, cash_transaction: txn, label: "Receipt")
+
+        row = JSON.parse(search(amount_abs: 245.1).dig("content", 0, "text")).sole
+        expect(row).to include("posted" => true, "link" => "http://www.example.com/transactions/#{txn.id}")
+        expect(row["links"].sole).to include("label" => "Receipt")
+      end
+
+      it "answers a tool error, not a crash, for an amount that is not one" do
+        expect(search(amount_abs: -5)).to include("isError" => true)
+        expect(search(amount_abs: -5).dig("content", 0, "text")).to eq("amount_abs must be a non-negative amount like 245.00")
+        expect(search(amount_abs: "lots")["isError"]).to be(true)
+      end
     end
 
     it "scopes results to the token's household" do

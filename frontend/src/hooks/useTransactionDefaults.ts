@@ -1,4 +1,4 @@
-import type { ColumnKey, GroupByKey, SortOption } from "@/components/FilterBar";
+import type { ColumnKey, GroupByKey, SortOption } from "@/lib/transactionTable";
 import { DEFAULT_SEARCH_ENGINE } from "@/lib/searchEngines";
 import { usePreferences } from "./usePreferences";
 

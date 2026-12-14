@@ -736,6 +736,58 @@ payment_candidates.find_each do |txn|
 end
 puts "#{linked} pairs linked"
 
+# ── Planning: savings + goals + retirement plan ───────────────────────────────
+# A high-yield savings account fed by a confirmed $800 transfer from checking
+# every month, so the goals have a balance to count and a contribution history
+# to project from; and a retirement plan with two people, so the FIRE section
+# has ages to measure against. Spending and saving stay blank: the projection
+# follows the demo's own trailing twelve months.
+
+savings = household.accounts.find_or_create_by!(broker: chase, account_number: "****2468") do |a|
+  a.name = "Chase Savings"; a.account_type = "Savings"
+end
+savings.update!(balance: 14_800, balance_usd: 14_800)
+
+8.times do |months_ago|
+  date = (Date.current.beginning_of_month << months_ago) + 2.days
+  next if date > Date.current
+
+  out = household.cash_transactions.find_or_create_by!(source_row_hash: hash_for("save-out", date)) do |t|
+    t.source = "bank"; t.transaction_date = date; t.description = "TRANSFER TO SAVINGS ****2468"
+    t.amount = -800.0; t.transaction_type = "Debit"; t.account = checking
+  end
+  into = household.cash_transactions.find_or_create_by!(source_row_hash: hash_for("save-in", date)) do |t|
+    t.source = "bank"; t.transaction_date = date; t.description = "TRANSFER FROM CHECKING ****3456"
+    t.amount = 800.0; t.transaction_type = "Credit"; t.account = savings
+  end
+  Transfer.find_or_create_by!(from_transaction_type: "CashTransaction", from_transaction_id: out.id) do |tr|
+    tr.household = household; tr.amount = 800.0
+    tr.to_transaction_type = "CashTransaction"; tr.to_transaction_id = into.id
+  end.then { |tr| tr.confirm! unless tr.confirmed? }
+end
+
+if SavingsGoal.where(household: household).none?
+  SavingsGoal.new(household: household, name: "Emergency fund", target_amount: 20_000,
+                  target_date: Date.current.next_year.end_of_month).tap do |goal|
+    goal.goal_accounts.build(household: household, account: savings, allocation: "fixed", fixed_amount: 18_000)
+    goal.save!
+  end
+  SavingsGoal.new(household: household, name: "Japan trip", target_amount: 6_000,
+                  target_date: (Date.current >> 10).end_of_month).tap do |goal|
+    goal.goal_accounts.build(household: household, account: savings, allocation: "share", share_percent: 15)
+    goal.save!
+  end
+end
+
+RetirementPlan.find_or_create_by!(household: household) do |plan|
+  plan.target_retirement_age = 55
+  plan.members = [
+    { "name" => "Alex", "birth_year" => Date.current.year - 38 },
+    { "name" => "Sam",  "birth_year" => Date.current.year - 36 }
+  ]
+end
+puts "  #{SavingsGoal.count} savings goals, retirement plan for #{RetirementPlan.first&.member_list&.size || 0} people"
+
 # ── Summary ───────────────────────────────────────────────────────────────────
 
 puts ""

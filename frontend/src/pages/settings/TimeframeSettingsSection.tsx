@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { formatDate } from "@/lib/utils";
 import { SettingsSection, SettingsSubsection, SettingsResetButton } from "@/pages/settings/SettingsSection";
 
@@ -189,7 +189,7 @@ function AddButtonForm({ existing, onAdd }: {
 
   return (
     <div className="space-y-4 rounded-xl border p-4">
-      <Tabs size="sm" aria-label="Button type" value={kind} onChange={setKind} options={ADD_KINDS} />
+      <Segmented size="sm" aria-label="Button type" value={kind} onChange={setKind} options={ADD_KINDS} />
 
       {kind === "preset" && (
         available.length === 0 ? (

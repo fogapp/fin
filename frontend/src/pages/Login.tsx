@@ -6,8 +6,9 @@ import { Label } from "@/components/ui/label";
 import { Fingerprint, ChevronLeft } from "lucide-react";
 import { FinMark } from "@/components/FinMark";
 import { usePasskeyLogin } from "@/hooks/usePasskeyLogin";
-import { fetchSetupStatus, fogSigninUrl, type SetupStatus } from "@/api/auth";
-import { safePath, signinErrorMessage } from "@/lib/signin";
+import { fetchSetupStatus, type SetupStatus } from "@/api/auth";
+import { signinErrorMessage } from "@/lib/signin";
+import { fogSigninUrl, readReturnTo } from "@/fog-ui/fog/return-to";
 
 interface Props {
   onLogin: (token: string) => void;
@@ -15,11 +16,15 @@ interface Props {
 
 export function Login({ onLogin }: Props) {
   const [email, setEmail] = useState("");
-  // A page that needs a session first (fog's consent page) sends people
-  // here with where to go back to in the fragment; home otherwise.
+  // A page that needs a session first sends people here with where to go
+  // back to (?return_to=); older links carried it in the fragment
+  // (#return_to=). Home otherwise.
   const location = useLocation();
   const [hash] = useState(() => new URLSearchParams(location.hash.slice(1)));
-  const returnTo = safePath(hash.get("return_to"));
+  const [returnTo] = useState(() => {
+    const fromQuery = readReturnTo(location.search);
+    return fromQuery !== "/" ? fromQuery : readReturnTo(hash.toString());
+  });
   const { signIn, busy, error } = usePasskeyLogin({
     login: onLogin,
     onNoPasskey: () => "No passkey for this device. Try registering one.",

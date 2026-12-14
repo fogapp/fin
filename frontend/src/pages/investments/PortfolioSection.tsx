@@ -1,18 +1,21 @@
 import { useState, useMemo } from "react";
-import { useQuery, useQueries } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueries } from "@tanstack/react-query";
 import { queries } from "@/api/queries";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/PageState";
 import { StatRibbon } from "@/components/StatRibbon";
-import { Card, CardContent } from "@/components/ui/card";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
+import { KeyValueTable } from "@/components/ui/key-value-table";
 import { ChartLabel, LineChart, BarChart, PieChart, useChartTheme } from "@/components/charts";
 import { BenchmarkCombobox } from "@/components/BenchmarkCombobox";
 import { SecurityPriceChart } from "@/components/SecurityPriceChart";
 import { cutoffFor, type Period, type PriceData } from "@/lib/pricePeriods";
 import { HoldingsTable, type HoldingRow } from "@/components/HoldingsTable";
 import { cn, formatCurrency, formatDate, moneyColor } from "@/lib/utils";
+import { AccountGroupSelect } from "@/components/account-groups/AccountGroupSelect";
+import { useAccountGroupScope } from "@/hooks/useAccountGroupScope";
 import { SectionLoading, TableWithAside } from "./SectionLayout";
+import { RiskPanel } from "./RiskPanel";
 import type { BenchmarkEntry } from "@/api/types";
 
 // For each portfolio date, find the nearest benchmark price on or before that date.
@@ -31,15 +34,21 @@ export function PortfolioSection() {
   const theme = useChartTheme();
   const [period, setPeriod] = useState<Period>("1Y");
   const [comparisons, setComparisons] = useState<string[]>([]);
+  // An account group narrows every figure on the page to its accounts.
+  const [groupId, setGroupId] = useAccountGroupScope();
 
-  const { data: portfolio,   isLoading: loadingPortfolio, refetch: refetchPortfolio } = useQuery(queries.portfolio());
-  const { data: sells,       isLoading: loadingSells,     refetch: refetchSells     } = useQuery(queries.sells(undefined, { limit: 1 }));
-  const { data: dividends,   isLoading: loadingDividends, refetch: refetchDividends } = useQuery(queries.dividends(undefined, { limit: 1 }));
+  const { data: portfolio,   isLoading: loadingPortfolio, refetch: refetchPortfolio } = useQuery({ ...queries.portfolio(groupId), placeholderData: keepPreviousData });
+  const { data: sells,       isLoading: loadingSells,     refetch: refetchSells     } = useQuery({ ...queries.sells(undefined, { limit: 1, accountGroupId: groupId }), placeholderData: keepPreviousData });
+  const { data: dividends,   isLoading: loadingDividends, refetch: refetchDividends } = useQuery({ ...queries.dividends(undefined, { limit: 1, accountGroupId: groupId }), placeholderData: keepPreviousData });
   const { data: benchmarkMeta }                                                      = useQuery(queries.benchmarks());
-  // TWR/XIRR over the selected chart period ("MAX" → backend's 10y cap).
-  const { data: performance } = useQuery(
-    queries.portfolioPerformance(cutoffFor(period) ?? "2000-01-01"),
-  );
+  // TWR/XIRR, volatility and drawdowns over the selected chart period ("MAX"
+  // → backend's 10y cap), with the same figures for each compared benchmark,
+  // scoped to the selected account group. The previous answer stays up
+  // while a new comparison loads.
+  const { data: performance } = useQuery({
+    ...queries.portfolioPerformance(cutoffFor(period) ?? "2000-01-01", comparisons, groupId),
+    placeholderData: keepPreviousData,
+  });
 
   // One cached query per selected comparison ticker
   const priceQueries = useQueries({
@@ -147,7 +156,9 @@ export function PortfolioSection() {
       <PageHeader
         title="Portfolio"
         subtitle={portfolio.as_of_date ? `as of ${formatDate(portfolio.as_of_date)}` : undefined}
-      />
+      >
+        <AccountGroupSelect value={groupId} onChange={setGroupId} />
+      </PageHeader>
 
       <StatRibbon borderTop={false} stats={[
         { label: "Total Value",    value: formatCurrency(summary.total_value, true) },
@@ -172,6 +183,15 @@ export function PortfolioSection() {
           label: `XIRR (${period})`,
           value: `${performance.xirr_pct >= 0 ? "+" : ""}${performance.xirr_pct.toFixed(2)}%`,
           highlight: performance.xirr_pct >= 0 ? "positive" as const : "negative" as const,
+        }] : []),
+        ...(performance?.risk.volatility_pct != null ? [{
+          label: `Volatility (${period})`,
+          value: `${performance.risk.volatility_pct.toFixed(1)}%`,
+        }] : []),
+        ...(performance?.risk.max_drawdown != null ? [{
+          label: `Max Drawdown (${period})`,
+          value: `${performance.risk.max_drawdown.pct.toFixed(1)}%`,
+          highlight: performance.risk.max_drawdown.pct < 0 ? "negative" as const : undefined,
         }] : []),
       ]} />
 
@@ -201,7 +221,7 @@ export function PortfolioSection() {
               />
               {/* Period tabs row below comparison chart */}
               <div className="mt-2 flex items-center justify-end gap-2">
-                <Tabs<Period>
+                <Segmented<Period>
                   size="sm"
                   value={period}
                   onChange={setPeriod}
@@ -214,7 +234,6 @@ export function PortfolioSection() {
               data={portfolioPriceData}
               period={period}
               onPeriodChange={setPeriod}
-              yFormatter={(v) => `$${v >= 1000 ? `${(v / 1000).toFixed(0)}k` : v.toFixed(0)}`}
               valueFormatter={formatCurrency}
               toolbarLeft={
                 <BenchmarkCombobox selected={comparisons} onAdd={addComparison} onRemove={removeComparison}
@@ -228,6 +247,12 @@ export function PortfolioSection() {
             <PieChart data={allocationData} height={230} />
           </div>
         </div>
+
+        {performance && (
+          <div className="mt-6">
+            <RiskPanel performance={performance} period={period} />
+          </div>
+        )}
       </div>
 
       <TableWithAside
@@ -257,48 +282,31 @@ export function PortfolioSection() {
         aside={<>
           <div>
             <ChartLabel>Realized G/L</ChartLabel>
-            <Card>
-              <CardContent className="p-0">
-                <table className="w-full text-sm">
-                  <tbody className="divide-y">
-                    {[
-                      { label: "Short-term", value: sells.totals.realized_short },
-                      { label: "Long-term",  value: sells.totals.realized_long },
-                      { label: "Net",        value: sells.totals.realized_net, bold: true },
-                    ].map(({ label, value, bold }) => (
-                      <tr key={label}>
-                        <td className={cn("px-4 py-2.5 text-muted-foreground", bold && "font-medium text-foreground")}>{label}</td>
-                        <td className={cn("px-4 py-2.5 text-right tabular-nums", moneyColor(value), bold && "font-semibold")}>
-                          {value >= 0 ? "+" : ""}{formatCurrency(value)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
+            <KeyValueTable
+              mutedLabels
+              rows={[
+                { key: "short", label: "Short-term", value: sells.totals.realized_short },
+                { key: "long",  label: "Long-term",  value: sells.totals.realized_long },
+                { key: "net",   label: <span className="font-medium text-foreground">Net</span>, value: sells.totals.realized_net, bold: true },
+              ].map(({ key, label, value, bold }) => ({
+                key,
+                label,
+                value: `${value >= 0 ? "+" : ""}${formatCurrency(value)}`,
+                valueClassName: cn(moneyColor(value), bold && "font-semibold"),
+              }))}
+            />
           </div>
 
           <div>
             <ChartLabel>Dividend Income</ChartLabel>
-            <Card>
-              <CardContent className="p-0">
-                <table className="w-full text-sm">
-                  <tbody className="divide-y">
-                    {[
-                      { label: "YTD",            value: dividends.totals.ytd },
-                      { label: "Last 12 months", value: dividends.totals.last_12mo },
-                      { label: "Lifetime",       value: dividends.totals.lifetime },
-                    ].map(({ label, value }) => (
-                      <tr key={label}>
-                        <td className="px-4 py-2.5 text-muted-foreground">{label}</td>
-                        <td className="px-4 py-2.5 text-right tabular-nums">{formatCurrency(value)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </CardContent>
-            </Card>
+            <KeyValueTable
+              mutedLabels
+              rows={[
+                { key: "ytd",      label: "YTD",            value: formatCurrency(dividends.totals.ytd) },
+                { key: "12mo",     label: "Last 12 months", value: formatCurrency(dividends.totals.last_12mo) },
+                { key: "lifetime", label: "Lifetime",       value: formatCurrency(dividends.totals.lifetime) },
+              ]}
+            />
           </div>
 
           {glData.length > 0 && (

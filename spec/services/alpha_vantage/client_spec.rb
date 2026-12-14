@@ -66,6 +66,20 @@ RSpec.describe AlphaVantage::Client do
       expect { client.daily_time_series("AAPL") }.to raise_error(AlphaVantage::RateLimitError, /free tier/)
     end
 
+    it "raises NotFoundError for a symbol Alpha Vantage doesn't carry" do
+      stub_request(:get, url).to_return(
+        status: 200, body: { "Error Message" => "Invalid API call. Please retry or visit the documentation." }.to_json
+      )
+      expect { client.daily_time_series("AAPL") }.to raise_error(AlphaVantage::NotFoundError)
+    end
+
+    it "tells a premium-only endpoint apart from a rate limit — waiting won't help" do
+      stub_request(:get, url).to_return(
+        status: 200, body: { "Information" => "Thank you for using Alpha Vantage! This is a premium endpoint." }.to_json
+      )
+      expect { client.daily_time_series("AAPL") }.to raise_error(AlphaVantage::PremiumEndpointError)
+    end
+
     it "raises Error on unexpected response shape" do
       stub_request(:get, url).to_return(status: 200, body: { "Random" => "thing" }.to_json)
 

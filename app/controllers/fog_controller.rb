@@ -71,6 +71,11 @@ class FogController < ActionController::API
   # placed at the staging path by whoever holds the volume (fog does, for
   # restore-at-create). Fresh instances only: restoring over live data goes
   # through fog, which stops the app and stages directly.
+  #
+  # fog itself only ever hands over its own plain fog-backup artifacts. An
+  # operator restoring a passphrase-encrypted download through this door
+  # passes `passphrase` alongside; the artifact is decrypted before
+  # preflight, and without it nothing is staged.
   sig { void }
   def restore
     if User.exists?
@@ -87,9 +92,13 @@ class FogController < ActionController::API
     preflight = FogBackup::StageRestore.call(
       upload: upload, staged: staged || false,
       confirm: ActiveModel::Type::Boolean.new.cast(params[:confirm_identity]) || false,
-      staged_by: "fog-api"
+      staged_by: "fog-api",
+      passphrase: params[:passphrase].presence&.to_s
     )
-    return render json: { errors: preflight.errors }, status: :unprocessable_content unless preflight.ok?
+    unless preflight.ok?
+      return render json: { errors: preflight.errors, passphrase_required: preflight.passphrase_required }.compact_blank,
+        status: :unprocessable_content
+    end
 
     render json: { preflight: FogBackup::Serializer.preflight_json(preflight), restart_required: true }
   end

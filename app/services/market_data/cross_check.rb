@@ -34,27 +34,49 @@ module MarketData
       Current.set(household: nil) { run_all(pace: pace) }
     end
 
+    # Requests the check leaves for everything else that shares a provider's
+    # allowance. It is the lowest-priority caller: on a free Alpha Vantage
+    # key (25 a day) it used to spend the whole day's allowance before
+    # breakfast, leaving none for search or news.
+    RESERVE = T.let({ Provider::AlphaVantage => 15, Provider::Tiingo => 20 }.freeze, T::Hash[Provider, Integer])
+
     sig { params(pace: T::Boolean).returns(Result) }
     def self.run_all(pace:)
       result = Result.new(checked: 0, clean: 0, mismatched: 0, skipped: 0)
+      # A provider that said 429 says it for every instrument after: stop
+      # asking it for the rest of the run instead of collecting the refusals.
+      exhausted = T.let(Set.new, T::Set[Provider])
 
-      InstrumentDataLink.enabled.where(capability: Capability::Candles.serialize).find_each do |link|
-        security = Security.unscoped.find_by(id: link.security_id)
-        next if security.nil? || security.ticker.blank?
+      # Only what someone holds, watches or benchmarks against — links pile
+      # up for every instrument ever tracked, most of them long gone.
+      tracked = Universe.new.tracked.index_by(&:id)
+      InstrumentDataLink.enabled.where(capability: Capability::Candles.serialize, security_id: tracked.keys).find_each do |link|
+        security = tracked[link.security_id]
+        next if security.nil?
 
         secondary = Router.secondary_provider(security, Capability::Candles, T.unsafe(link).provider)
-        if secondary.nil?
+        if secondary.nil? || exhausted.include?(secondary)
+          result.skipped += 1
+          next
+        end
+        if Quota.available(secondary, reserve: RESERVE[secondary].to_i) <= 0
+          exhausted << secondary
           result.skipped += 1
           next
         end
 
-        check_one(security, secondary, result)
+        begin
+          check_one(security, secondary, result)
+        rescue => e
+          # A cross-check failure is not a data problem — log and move on so
+          # one bad ticker doesn't stall verification of the rest.
+          result.skipped += 1
+          exhausted << secondary if Scheduler.rate_limit_error?(e)
+          Rails.logger.warn("[MarketData::CrossCheck] #{security.ticker} via #{secondary.serialize} failed: #{e.class}: #{e.message}")
+        end
+        # Pace after failures too: the error path used to skip the sleep and
+        # fire the remaining requests back to back.
         sleep(pace_for(secondary)) if pace
-      rescue => e
-        # A cross-check failure is not a data problem — log and move on so
-        # one bad ticker doesn't stall verification of the rest.
-        result.skipped += 1
-        Rails.logger.warn("[MarketData::CrossCheck] #{security&.ticker} via #{secondary&.serialize} failed: #{e.class}: #{e.message}")
       end
 
       result

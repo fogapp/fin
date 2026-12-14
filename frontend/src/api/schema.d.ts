@@ -4,6 +4,256 @@
  */
 
 export interface paths {
+    "/api/v1/account_groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List account groups
+         * @description Named roll-ups across institutions, in the household's order. Views that take an account_group_id (portfolio, performance, sells, dividends, net worth) narrow to the group's accounts.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description account groups listed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountGroup"][];
+                    };
+                };
+                /** @description unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create an account group */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        /** @description The group's whole membership; replaces the current one */
+                        account_ids?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description account group created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountGroup"];
+                    };
+                };
+                /** @description name missing */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description an account that isn't the household's */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description name taken */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationErrors"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account_groups/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Reorder account groups */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Every group, once, in the new order */
+                        ids: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description account groups reordered */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountGroup"][];
+                    };
+                };
+                /** @description the list doesn't name every group once */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationErrors"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/v1/account_groups/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** Format: uuid */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete an account group
+         * @description Removes the group and its memberships. The accounts themselves are never touched.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** Format: uuid */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description account group deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Rename an account group or replace its accounts
+         * @description Either field may be omitted to leave it as it is. An empty account_ids empties the group.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** Format: uuid */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        /** @description The group's whole membership; replaces the current one */
+                        account_ids?: string[];
+                    };
+                };
+            };
+            responses: {
+                /** @description account group updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccountGroup"];
+                    };
+                };
+                /** @description not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/v1/brokers": {
         parameters: {
             query?: never;
@@ -1033,6 +1283,181 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/allocation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Target mix and drift per asset class */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description allocation before targets are set */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AllocationData"];
+                    };
+                };
+                /** @description unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/allocation/targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Replace the target mix
+         * @description Targets must add up to 100%. Saving a mix restarts drift alerts.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        targets: {
+                            asset_class: string;
+                            target_pct: number;
+                        }[];
+                        /** @description Default 5 percentage points */
+                        drift_band_pct?: number;
+                    };
+                };
+            };
+            responses: {
+                /** @description targets saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AllocationData"];
+                    };
+                };
+                /** @description targets don't add up to 100% */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationErrors"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        /** Clear the target mix */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description targets cleared */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AllocationData"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/allocation/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tax-aware rebalance suggestion
+         * @description Advice only: Fin never places trades.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description New money to invest; underweight classes are bought with it before anything is sold */
+                    new_cash?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description plan with new cash */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RebalancePlan"];
+                    };
+                };
+                /** @description invalid new cash */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/passkey/register/begin": {
         parameters: {
             query?: never;
@@ -1656,7 +2081,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mint a short-lived download URL for a completed backup */
+        /**
+         * Mint a short-lived download URL for a completed backup
+         * @description With a passphrase, the URL serves a copy encrypted under it (INSTALL.md, "Encrypted downloads"). The passphrase travels only in this body and is not kept.
+         */
         post: {
             parameters: {
                 query?: never;
@@ -1666,9 +2094,13 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": components["schemas"]["BackupDownloadRequest"];
+                };
+            };
             responses: {
-                /** @description download URL */
+                /** @description download URL for a passphrase-encrypted copy */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -1679,6 +2111,15 @@ export interface paths {
                 };
                 /** @description no completed backup with that id */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description passphrase too short */
+                422: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -1721,7 +2162,7 @@ export interface paths {
             };
             requestBody?: never;
             responses: {
-                /** @description the fog-backup/2 artifact */
+                /** @description the fog-backup/2 artifact, or its passphrase-encrypted copy when the ticket names one */
                 200: {
                     headers: {
                         [name: string]: unknown;
@@ -2160,6 +2601,12 @@ export interface paths {
                     start_date?: string;
                     /** @description Inclusive upper bound on transaction_date (alias: to) */
                     end_date?: string;
+                    /** @description Exact absolute amount, to the cent: 245.00 matches a -245.00 charge and a 245.00 refund */
+                    amount_abs?: number;
+                    /** @description Inclusive lower bound on the absolute amount */
+                    amount_abs_min?: number;
+                    /** @description Inclusive upper bound on the absolute amount */
+                    amount_abs_max?: number;
                     limit?: number;
                     offset?: number;
                 };
@@ -2176,6 +2623,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["CashTransaction"][];
+                    };
+                };
+                /** @description an amount filter that is not a non-negative decimal */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
                 /** @description unauthorized */
@@ -2246,6 +2702,228 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash_transactions/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * New and changed cash transactions since a cursor
+         * @description The change feed. Rows come in the order they last changed, oldest change first, ordered by (updated_at, id). Keep the cursor each page answers and pass it as `after` to hear only what changed since. A row moves when it is saved and when a link is added to or removed from it. A deleted row stops appearing; there are no tombstones.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The cursor a previous page answered. Omitted or empty starts from the beginning */
+                    after?: string;
+                    /** @description Rows per page (default 100) */
+                    per?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description a page of changes */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CashTransactionChanges"];
+                    };
+                };
+                /** @description after is not a cursor this feed issued */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash_transactions/{cash_transaction_id}/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** Format: uuid */
+                cash_transaction_id: string;
+            };
+            cookie?: never;
+        };
+        /** A transaction's links to its paperwork in other apps */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** Format: uuid */
+                    cash_transaction_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description links, oldest first */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TransactionLink"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Attach a link to a transaction
+         * @description The one write a filing-scoped token may make. `source_app` is the token's app, never the request's. Idempotent on (source_app, source_key): a repeat answers 200 with the link made the first time, unchanged. At most 20 links per transaction.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** Format: uuid */
+                    cash_transaction_id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        link: {
+                            /** @description The app linked into, as a fog app name: stamp */
+                            app: string;
+                            /** @description What is linked there: message, entry */
+                            kind?: string;
+                            /** @description Its id in that app */
+                            external_id?: string;
+                            label: string;
+                            /** @description http(s) address a person opens */
+                            url: string;
+                            /** @description The caller's own name for this link, for idempotency */
+                            source_key?: string;
+                        };
+                    };
+                };
+            };
+            responses: {
+                /** @description this source_key already made this link */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TransactionLink"];
+                    };
+                };
+                /** @description link attached */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TransactionLink"];
+                    };
+                };
+                /** @description this source_key names a link on another transaction */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationErrors"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cash_transactions/{cash_transaction_id}/links/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** Format: uuid */
+                cash_transaction_id: string;
+                /** Format: uuid */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a link from a transaction
+         * @description A filing-scoped token may remove only the links its own app attached.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** Format: uuid */
+                    cash_transaction_id: string;
+                    /** Format: uuid */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description link removed */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+                /** @description a filing token, and not its app's link */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationErrors"];
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -4606,6 +5284,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/fees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fees paid from both ledgers */
+        get: {
+            parameters: {
+                query?: {
+                    /**
+                     * Format: date
+                     * @description Window start (default: the earliest transaction in either ledger, at most ten years back)
+                     */
+                    from?: string;
+                    /**
+                     * Format: date
+                     * @description Window end (default: today)
+                     */
+                    to?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description fees by kind, account and month, with the fee rows */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["FeesData"];
+                    };
+                };
+                /** @description unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/fog_connections/{ticket}": {
         parameters: {
             query?: never;
@@ -6582,6 +7316,8 @@ export interface paths {
                         price_usd?: number;
                         amount_usd?: number;
                         description?: string;
+                        /** @description Names this submission. A repeat with the same key answers 200 with the transaction the first one created, and creates nothing. */
+                        idempotency_key?: string;
                     };
                 };
             };
@@ -7183,6 +7919,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/market/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price-feed health: freshness, unpriceable instruments, provider allowances
+         * @description How current this household's tracked instruments are, which ones a provider can't price (and why), and how much of each provider's request allowance is spent.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description market data health */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MarketHealth"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/market/watch": {
         parameters: {
             query?: never;
@@ -7206,10 +7981,10 @@ export interface paths {
                         ticker: string;
                         name?: string;
                         /**
-                         * @description Defaults to equity
+                         * @description Omit for a hand-typed ticker: it is checked against the search provider, which supplies the class (equity when none can answer)
                          * @enum {string}
                          */
-                        instrument_class?: "equity" | "etf" | "mutual_fund";
+                        instrument_class?: "equity" | "etf" | "mutual_fund" | "crypto";
                     };
                 };
             };
@@ -7221,6 +7996,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["SecurityWatchResult"];
+                    };
+                };
+                /** @description no such ticker */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
             };
@@ -7315,6 +8099,57 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["CandleData"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/market/{id}/holding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Ticker symbol */
+                id: string;
+            };
+            cookie?: never;
+        };
+        /** The household's holding over time: value, net contributions, change in value and income */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** @description Ticker symbol */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description holding history */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SecurityHolding"];
+                    };
+                };
+                /** @description not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
             };
@@ -7750,6 +8585,8 @@ export interface paths {
                     from?: string;
                     /** @description ISO end date of an explicit window (default and maximum: today) */
                     to?: string;
+                    /** @description Only the accounts in this account group. Unlinked loans, real estate and equity belong to no account, so a group leaves them out. */
+                    account_group_id?: string;
                 };
                 header?: never;
                 path?: never;
@@ -7775,47 +8612,13 @@ export interface paths {
                         "application/json": components["schemas"]["Error"];
                     };
                 };
-            };
-        };
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/net_worth/projection": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Project net worth forward */
-        get: {
-            parameters: {
-                query?: {
-                    /** @description Horizon in years (1–40, default 10) */
-                    years?: number;
-                    /** @description Annual growth rate as a percentage (-20–30) */
-                    growth?: number;
-                    /** @description Monthly contribution (default: the recent average monthly net cashflow) */
-                    monthly?: number;
-                };
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody?: never;
-            responses: {
-                /** @description projection */
-                200: {
+                /** @description unknown account group */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["NetWorthProjectionData"];
+                        "application/json": components["schemas"]["Error"];
                     };
                 };
             };
@@ -8282,6 +9085,270 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/planning/retirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The retirement / FIRE projection on the household's plan
+         * @description An unsaved plan returns the defaults with `persisted: false`. Blank spending and contribution follow the trailing twelve closed months of cashflow. The Monte Carlo run uses a fixed seed, so the same inputs always give the same bands.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description projection */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RetirementProjection"];
+                    };
+                };
+            };
+        };
+        /** Save the retirement plan's assumptions */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Null = trailing twelve months */
+                        annual_spending?: number | null;
+                        /** @description Null = trailing twelve months */
+                        annual_contribution?: number | null;
+                        /** @description Percent, e.g. 4 */
+                        withdrawal_rate?: number;
+                        /** @description Percent, e.g. 5 */
+                        expected_real_return?: number;
+                        /** @description Percent standard deviation, e.g. 15 */
+                        return_volatility?: number;
+                        target_retirement_age?: number;
+                        include_home_equity?: boolean;
+                        /** @description Replaces the list. The first member's age is the one the target age is measured against. */
+                        members?: {
+                            name?: string;
+                            birth_year: number;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description plan saved */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["RetirementProjection"];
+                    };
+                };
+                /** @description validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationErrors"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/planning/goals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List savings goals with their progress */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description goals listed */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavingsGoal"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a savings goal */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name: string;
+                        target_amount: number;
+                        /** Format: date */
+                        target_date?: string | null;
+                        /** @description The accounts funding the goal and how much of each counts */
+                        accounts: {
+                            /** Format: uuid */
+                            account_id: string;
+                            /** @enum {string} */
+                            allocation?: "full" | "fixed" | "share";
+                            /** @description Dollars, for allocation fixed */
+                            fixed_amount?: number | null;
+                            /** @description 0–100, for allocation share */
+                            share_percent?: number | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description goal created */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavingsGoal"];
+                    };
+                };
+                /** @description validation failed */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ValidationErrors"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/planning/goals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** Format: uuid */
+                id: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a savings goal */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** Format: uuid */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description goal deleted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /** Update a savings goal (an `accounts` list replaces the links) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    /** Format: uuid */
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        name?: string;
+                        target_amount?: number;
+                        /** Format: date */
+                        target_date?: string | null;
+                        accounts?: {
+                            /** Format: uuid */
+                            account_id: string;
+                            /** @enum {string} */
+                            allocation?: "full" | "fixed" | "share";
+                            fixed_amount?: number | null;
+                            share_percent?: number | null;
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description goal updated */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["SavingsGoal"];
+                    };
+                };
+                /** @description not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/v1/dashboard": {
         parameters: {
             query?: never;
@@ -8330,6 +9397,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/dashboard/portfolio_chart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Portfolio value by day over the trailing year */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Only this broker's accounts */
+                    broker_id?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description portfolio chart */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["DashboardPortfolioChart"];
+                    };
+                };
+                /** @description broker not found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/portfolio": {
         parameters: {
             query?: never;
@@ -8340,7 +9455,10 @@ export interface paths {
         /** Portfolio overview: positions, allocation and value history */
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    /** @description Only the accounts in this account group */
+                    account_group_id?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -8358,6 +9476,15 @@ export interface paths {
                 };
                 /** @description unauthorized */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Error"];
+                    };
+                };
+                /** @description unknown account group */
+                404: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -8390,6 +9517,10 @@ export interface paths {
                     from?: string;
                     /** @description ISO end date (default: today) */
                     to?: string;
+                    /** @description Comma-separated tickers (up to 5) to return the same return and risk figures for */
+                    benchmarks?: string;
+                    /** @description Only the accounts in this account group */
+                    account_group_id?: string;
                 };
                 header?: never;
                 path?: never;
@@ -8475,6 +9606,8 @@ export interface paths {
                     /** @description Transactions to return, or `all` */
                     limit?: string;
                     offset?: number;
+                    /** @description Only the accounts in this account group */
+                    account_group_id?: string;
                 };
                 header?: never;
                 path?: never;
@@ -8519,6 +9652,8 @@ export interface paths {
                     /** @description Transactions to return, or `all` */
                     limit?: string;
                     offset?: number;
+                    /** @description Only the accounts in this account group */
+                    account_group_id?: string;
                 };
                 header?: never;
                 path?: never;
@@ -11616,6 +12751,8 @@ export interface components {
             status: "pending" | "processing" | "completed" | "failed";
             /** @enum {string|null} */
             kind: "transactions" | "holdings" | "unknown" | "credit_card" | "checking" | "spreadsheet" | null;
+            /** @description The broker export preset the file was read with (Importers::Presets) */
+            preset: string | null;
             broker_name: string | null;
             /** Format: uuid */
             target_account_id: string | null;
@@ -11623,6 +12760,8 @@ export interface components {
             skipped_count: number | null;
             error_count: number | null;
             error_log: string | null;
+            /** @description Why rows were skipped, one line per reason (already imported, already in the account, supplied by the bank connection) */
+            notes: string | null;
             /** Format: date-time */
             started_at: string | null;
             /** Format: date-time */
@@ -11645,6 +12784,15 @@ export interface components {
             invalid_row_count: number;
             /** @enum {string|null} */
             imports_as: "bank" | "credit_card" | null;
+            /** @description The broker export preset the file reads as — chosen, or the one detected */
+            preset: string | null;
+            /** @description Every preset whose header the file has; more than one means pick */
+            detected_presets: string[];
+            /** @description The broker presets a file can be read with */
+            presets: {
+                key: string;
+                label: string;
+            }[];
             columns: {
                 name: string;
                 required: boolean;
@@ -11690,10 +12838,12 @@ export interface components {
             id: string;
             name: string | null;
             /**
-             * @description full does whatever its user can; read answers GET, HEAD and the MCP tools only
+             * @description full does whatever its user can; read answers GET, HEAD and the MCP tools only; filing is read plus attaching links to transactions and removing its own
              * @enum {string}
              */
-            scope: "full" | "read";
+            scope: "full" | "read" | "filing";
+            /** @description The fog app the token was minted for; null for a person's own */
+            app: string | null;
             /** Format: date-time */
             last_used_at: string | null;
             /** Format: date-time */
@@ -11749,6 +12899,185 @@ export interface components {
                 id: string;
                 name: string;
             };
+        };
+        /** @description The household's target mix and each asset class's drift from it. Classes are the position snapshots' asset classes, as the dashboard's allocation widget groups them (blank reads "Other"); the universe is the portfolio's current positions, so bank cash and real estate are not included. */
+        AllocationData: {
+            as_of_date: string | null;
+            total_value: number;
+            targets_set: boolean;
+            /** @description Tolerance band in percentage points, absolute */
+            drift_band_pct: number;
+            targets: components["schemas"]["AllocationTargetEntry"][];
+            classes: components["schemas"]["AllocationClass"][];
+            out_of_band_count: number;
+        };
+        AllocationTargetEntry: {
+            asset_class: string;
+            target_pct: number;
+        };
+        AllocationClass: {
+            asset_class: string;
+            value: number;
+            current_pct: number;
+            /** @description Null until targets are set; 0 for a held class with no target */
+            target_pct: number | null;
+            /** @description Current minus target, in percentage points */
+            drift_pct: number | null;
+            /** @description Dollars over (+) or under (−) target */
+            drift_value: number | null;
+            out_of_band: boolean;
+        };
+        /** @description Suggested trades back to target, preferring tax-advantaged accounts, then taxable loss lots, then the smallest long-term gains, and short-term gains last. Advice only. */
+        RebalancePlan: {
+            /** @enum {string} */
+            status: "no_targets" | "empty" | "within_band" | "rebalance";
+            new_cash: number;
+            total_value: number;
+            /** @description Holdings plus the new cash; targets are measured against it */
+            post_total: number;
+            drift_band_pct: number;
+            trades: components["schemas"]["RebalanceTrade"][];
+            totals: components["schemas"]["RebalanceTotals"];
+            classes: components["schemas"]["RebalanceClass"][];
+            warnings: string[];
+        };
+        RebalanceTrade: {
+            /** @enum {string} */
+            action: "sell" | "buy";
+            asset_class: string;
+            /**
+             * Format: uuid
+             * @description Null for a buy with new cash
+             */
+            account_id: string | null;
+            account_name: string | null;
+            tax_treatment: string | null;
+            tax_advantaged: boolean;
+            /**
+             * Format: uuid
+             * @description Null when no holding of the class exists to suggest
+             */
+            security_id: string | null;
+            security_label: string | null;
+            amount: number;
+            /** @description Shares to sell; null for buys */
+            quantity: number | null;
+            reason: string;
+            short_term_gain: number;
+            long_term_gain: number;
+            basis_unknown: boolean;
+            lots: components["schemas"]["RebalanceLot"][];
+            wash_sale: components["schemas"]["RebalanceWashSale"] | null;
+        };
+        RebalanceLot: {
+            acquired_date: string | null;
+            /** @enum {string} */
+            term: "short" | "long" | "unknown";
+            quantity: number;
+            proceeds: number;
+            cost_basis: number | null;
+            gain: number | null;
+        };
+        RebalanceWashSale: {
+            /** @enum {string} */
+            source: "recent_purchase" | "planned_buy";
+            purchase_date: string | null;
+            purchase_account: string | null;
+            /** @description The repurchase is in a retirement account, so the loss is lost for good */
+            permanent: boolean;
+        };
+        RebalanceTotals: {
+            sells: number;
+            buys: number;
+            short_term_gain: number;
+            long_term_gain: number;
+            total_gain: number;
+        };
+        RebalanceClass: {
+            asset_class: string;
+            before_value: number;
+            after_value: number;
+            after_pct: number;
+            target_pct: number;
+        };
+        /** @description Fees paid in the window from both ledgers: bank and card fees and interest, and the investment ledger's fee rows, commission rows and trade commissions. Amounts are positive for a fee paid and negative for one refunded. Transfer legs and pending rows are never fees. */
+        FeesData: {
+            /** Format: date */
+            from: string;
+            /** Format: date */
+            to: string;
+            totals: components["schemas"]["FeesTotals"];
+            by_kind: components["schemas"]["FeeKindSummary"][];
+            by_account: components["schemas"]["FeeAccountSummary"][];
+            monthly: components["schemas"]["FeeMonth"][];
+            /** @description The most recent fees, newest first, up to 500 */
+            items: components["schemas"]["FeeItem"][];
+            items_truncated: boolean;
+        };
+        FeesTotals: {
+            paid: number;
+            /** @description Fees returned, as a positive amount */
+            refunded: number;
+            /** @description Paid minus refunded */
+            net: number;
+            /** @description Net fees of the kinds a household can usually avoid */
+            avoidable: number;
+            /** @description Fees charged (refunds not counted) */
+            count: number;
+        };
+        FeeKindSummary: {
+            /** @enum {string} */
+            kind: "overdraft" | "insufficient_funds" | "atm" | "foreign_transaction" | "late" | "interest" | "maintenance" | "cash_advance" | "annual" | "wire" | "other_bank" | "advisory" | "commission" | "network";
+            label: string;
+            /** @enum {string} */
+            group: "banking" | "interest" | "investing";
+            avoidable: boolean;
+            /** @description How a household usually avoids or reduces it */
+            hint: string | null;
+            count: number;
+            /** @description Net of refunds */
+            total: number;
+            refunded: number;
+            /** Format: date */
+            last_date: string | null;
+        };
+        FeeAccountSummary: {
+            /** Format: uuid */
+            account_id: string | null;
+            account_name: string | null;
+            count: number;
+            total: number;
+        };
+        /** @description Net fees for one calendar month, by group */
+        FeeMonth: {
+            /** @description YYYY-MM */
+            month: string;
+            banking: number;
+            interest: number;
+            investing: number;
+        };
+        FeeItem: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * @description Which ledger the row is in: a cash transaction or an investment transaction
+             * @enum {string}
+             */
+            source: "cash" | "investment";
+            /** @enum {string} */
+            kind: "overdraft" | "insufficient_funds" | "atm" | "foreign_transaction" | "late" | "interest" | "maintenance" | "cash_advance" | "annual" | "wire" | "other_bank" | "advisory" | "commission" | "network";
+            label: string;
+            /** @enum {string} */
+            group: "banking" | "interest" | "investing";
+            refund: boolean;
+            /** Format: date */
+            date: string;
+            description: string;
+            amount: number;
+            /** Format: uuid */
+            account_id: string | null;
+            account_name: string | null;
+            security_ticker: string | null;
         };
         SecurityConversionSecurity: {
             /** Format: uuid */
@@ -11833,6 +13162,20 @@ export interface components {
             latest_transaction_date: string | null;
             /** Format: uuid */
             linked_loan_id: string | null;
+            /** @description The groups the account belongs to, in the household's order */
+            account_groups: components["schemas"]["AccountGroupRef"][];
+        };
+        AccountGroupRef: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        AccountGroup: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            position: number;
+            account_ids: string[];
         };
         AccountBalancePoint: {
             /** Format: date */
@@ -11945,10 +13288,39 @@ export interface components {
             /** @description Left out of budgets (a one-off purchase); still counts in cashflow */
             budget_excluded: boolean;
             tags: components["schemas"]["TagRef"][];
+            /** @description Settled, not still pending at the bank. Only Plaid-synced rows are ever pending */
+            posted: boolean;
+            /** @description This transaction's page in the console, as an absolute URL */
+            link: string;
+            /** @description Its paperwork in other apps, oldest first */
+            links: components["schemas"]["TransactionLink"][];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        TransactionLink: {
+            /** Format: uuid */
+            id: string;
+            /** @description The app the link points into, as a fog app name */
+            app: string;
+            /** @description What is linked there, in that app's words: message, entry */
+            kind: string | null;
+            /** @description Its id in that app */
+            external_id: string | null;
+            label: string;
+            /** @description http(s) address a person opens */
+            url: string;
+            /** @description The app whose token left the link; null when a person did */
+            source_app: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CashTransactionChanges: {
+            /** @description Ordered by (updated_at, id), oldest change first */
+            transactions: components["schemas"]["CashTransaction"][];
+            /** @description Opaque. Pass as `after` to resume; unchanged when the page is empty */
+            cursor: string;
         };
         CashTransactionFilterCount: {
             transactions: components["schemas"]["CashTransaction"][];
@@ -12524,11 +13896,124 @@ export interface components {
                 security_type: string | null;
             }[];
         };
+        RetirementMember: {
+            name: string;
+            birth_year: number;
+            age: number;
+        };
+        /** @description The saved plan (or the defaults, `persisted: false`). Rates are percents. A null spending or contribution means the trailing-twelve-month default is in use. */
+        RetirementAssumptions: {
+            persisted: boolean;
+            annual_spending: number | null;
+            annual_contribution: number | null;
+            withdrawal_rate: number;
+            expected_real_return: number;
+            return_volatility: number;
+            target_retirement_age: number;
+            include_home_equity: boolean;
+            members: components["schemas"]["RetirementMember"][];
+        };
+        /** @description One year of the projection, in today's dollars */
+        RetirementSeriesPoint: {
+            year: number;
+            age: number | null;
+            deterministic: number;
+            p10: number;
+            p50: number;
+            p90: number;
+        };
+        RetirementProjection: {
+            assumptions: components["schemas"]["RetirementAssumptions"];
+            /** @description The trailing-twelve-month figures blank fields fall back to (closed months from..to) */
+            defaults: {
+                annual_spending: number;
+                annual_contribution: number;
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            };
+            /** @description What the projection actually ran on */
+            inputs: {
+                annual_spending: number;
+                /** @enum {string} */
+                annual_spending_source: "plan" | "trailing";
+                annual_contribution: number;
+                /** @enum {string} */
+                annual_contribution_source: "plan" | "trailing";
+                /** @description Net worth, less home equity unless included */
+                starting_balance: number;
+                net_worth: number;
+                home_equity: number;
+                current_age: number | null;
+            };
+            results: {
+                fire_number: number | null;
+                progress_percent: number | null;
+                years_to_fi: number | null;
+                fi_year: number | null;
+                fi_age: number | null;
+                coast_fire_number: number | null;
+                coast_fire_reached: boolean | null;
+                /** @description Percent of simulated paths at or above the FIRE number in probability_year */
+                success_probability: number | null;
+                probability_year: number;
+                years_to_target: number | null;
+                horizon_years: number;
+                paths: number;
+                seed: number;
+            };
+            series: components["schemas"]["RetirementSeriesPoint"][];
+        };
+        SavingsGoalAccount: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            account_id: string;
+            account_name: string;
+            /** @enum {string} */
+            allocation: "full" | "fixed" | "share";
+            fixed_amount: number | null;
+            share_percent: number | null;
+            /** @description The account's value today */
+            balance: number;
+            /** @description The part of the balance this goal counts */
+            counted: number;
+        };
+        SavingsGoal: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            target_amount: number;
+            /** Format: date */
+            target_date: string | null;
+            /** Format: date-time */
+            reached_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+            current_amount: number;
+            remaining_amount: number;
+            percent: number;
+            /** @description Average net confirmed transfers in over the last six closed months */
+            monthly_contribution_rate: number;
+            /** @description YYYY-MM at the current rate */
+            projected_completion: string | null;
+            /** @description Per month to hit the target date */
+            required_monthly: number | null;
+            /** @enum {string} */
+            status: "reached" | "on_track" | "behind" | "no_target_date";
+            contribution_history: {
+                month: string;
+                amount: number;
+            }[];
+            accounts: components["schemas"]["SavingsGoalAccount"][];
+        };
         SessionUser: {
             /** Format: uuid */
             id: string;
             email: string;
             name: string | null;
+            avatar_url: string | null;
         };
         Session: {
             token: string;
@@ -12542,7 +14027,13 @@ export interface components {
             };
         };
         Me: {
-            user: components["schemas"]["SessionUser"];
+            user: components["schemas"]["SessionUser"] & {
+                /** @description The sign-ins linked to this account: the OpenID provider and the person's subject there (fog's person address) */
+                identities: {
+                    issuer: string;
+                    subject: string;
+                }[];
+            };
             household: {
                 /** Format: uuid */
                 id: string;
@@ -12611,12 +14102,17 @@ export interface components {
             token: string;
         };
         FogConnection: {
-            /** @description The fog app that would read Fin */
+            /** @description The fog app that would be connected */
             consumer: string;
             offer: {
                 id: string;
                 title: string;
                 blurb: string;
+                /**
+                 * @description The scope of the token approving would mint
+                 * @enum {string}
+                 */
+                scope: "read" | "filing";
             };
             /**
              * @description Only pending can be answered
@@ -12654,6 +14150,7 @@ export interface components {
         SetupRestoreResult: {
             restarting?: boolean;
             errors?: string[];
+            passphrase_required?: boolean;
             preflight?: components["schemas"]["RestorePreflight"];
         };
         Backup: {
@@ -12700,6 +14197,12 @@ export interface components {
             url: string;
             /** Format: date-time */
             expires_at: string;
+            /** @description The URL serves a passphrase-encrypted copy (fin-backup-enc/1) */
+            encrypted: boolean;
+        };
+        BackupDownloadRequest: {
+            /** @description Encrypt the download with this passphrase. Omit for the plain artifact. Never stored. */
+            passphrase?: string;
         };
         BackupKeys: {
             keys: {
@@ -13590,6 +15093,11 @@ export interface components {
             string,
             number
         ];
+        DashboardPortfolioChart: {
+            series: {
+                [key: string]: number;
+            };
+        };
         DashboardData: {
             activity_chart: {
                 data: components["schemas"]["DateValuePair"][];
@@ -13603,9 +15111,6 @@ export interface components {
                 [key: string]: number;
             };
             monthly_spend: {
-                [key: string]: number;
-            };
-            portfolio_chart: {
                 [key: string]: number;
             };
             recent_transactions: components["schemas"]["RecentTransaction"][];
@@ -13936,6 +15441,55 @@ export interface components {
             title: string;
             url: string;
         };
+        MarketHealth: {
+            instruments: {
+                /** @description A provider repeatedly said it has no such instrument; no longer asked */
+                disabled: number;
+                /** @description Waiting for their next sync */
+                due: number;
+                failing: number;
+                /** @description Tracked instruments a provider can price */
+                priced: number;
+                /** @description Held, watched or benchmark instruments */
+                tracked: number;
+                up_to_date: number;
+            };
+            /** Format: date-time */
+            last_synced_at: string | null;
+            problems: components["schemas"]["MarketHealthProblem"][];
+            providers: components["schemas"]["MarketHealthProvider"][];
+        };
+        MarketHealthProblem: {
+            consecutive_failures: number;
+            disabled: boolean;
+            id: string;
+            instrument_class: components["schemas"]["InstrumentClass"];
+            /** Format: date-time */
+            last_attempt_at: string | null;
+            last_error: string | null;
+            /** Format: date-time */
+            last_success_at: string | null;
+            latest_price_date: string | null;
+            name: string;
+            param: string;
+            provider: string;
+            ticker: string | null;
+        };
+        MarketHealthProvider: {
+            /**
+             * Format: date-time
+             * @description Set while the provider is refusing requests (HTTP 429)
+             */
+            blocked_until: string | null;
+            configured: boolean;
+            provider: string;
+            windows: {
+                limit: number;
+                used: number;
+                /** @enum {string} */
+                window: "hour" | "day";
+            }[];
+        };
         MarketSummaryData: {
             as_of: string;
             indices: components["schemas"]["IndexStat"][];
@@ -13967,11 +15521,24 @@ export interface components {
             start_value: number | null;
             value: number;
         };
+        /** @description An account group's signed sum (liabilities negative) over its distinct in-scope accounts */
+        NetWorthAccountGroupRow: {
+            account_ids: string[];
+            change: number;
+            change_pct: number | null;
+            id: string;
+            name: string;
+            /** @description Only some members had data at the window's start */
+            partial: boolean;
+            start_value: number | null;
+            value: number;
+        };
         NetWorthChange: {
             amount: number;
             pct: number | null;
         };
         NetWorthData: {
+            account_groups: components["schemas"]["NetWorthAccountGroupRow"][];
             accounts: components["schemas"]["NetWorthAccountRow"][];
             equity: components["schemas"]["NetWorthEquityRow"][];
             from?: string;
@@ -14011,16 +15578,6 @@ export interface components {
             name: string;
             start_value: number | null;
             value: number;
-        };
-        NetWorthProjectionData: {
-            annual_growth_percent: number;
-            monthly_contribution: number;
-            series: {
-                month: string;
-                value: number;
-            }[];
-            starting: number;
-            years: number;
         };
         NetWorthPropertyRow: {
             address: string;
@@ -14098,6 +15655,36 @@ export interface components {
             twr_annualized_pct: number | null;
             twr_pct: number | null;
             xirr_pct: number | null;
+            risk: components["schemas"]["RiskMetrics"];
+            /** @description The underwater curve: each day's fall from the running peak of the flow-adjusted wealth index, in percent (≤ 0). Empty when the window is too short. */
+            drawdown_series: {
+                date: string;
+                pct: number;
+            }[];
+            /** @description The same figures for each ticker named in `benchmarks`, over the portfolio's window. */
+            benchmarks: components["schemas"]["BenchmarkPerformance"][];
+        };
+        /** @description Risk over the window, from flow-adjusted daily returns (contributions and withdrawals are not gains or losses). Volatility needs 20 trading-day returns and drawdowns 5 daily returns; below that each is null. */
+        RiskMetrics: {
+            /** @description Annualized (√252) volatility of trading-day returns */
+            volatility_pct: number | null;
+            max_drawdown: {
+                /** @description Deepest peak-to-trough fall, in percent (≤ 0) */
+                pct: number;
+                peak_date: string | null;
+                trough_date: string | null;
+                /** @description First day back at the peak; null while not recovered */
+                recovery_date: string | null;
+            } | null;
+            /** @description Last day's fall from the running peak (≤ 0) */
+            current_drawdown_pct: number | null;
+        };
+        BenchmarkPerformance: {
+            symbol: string;
+            label: string;
+            /** @description Price return over the window */
+            twr_pct: number | null;
+            risk: components["schemas"]["RiskMetrics"];
         };
         Position: {
             as_of_date: string;
@@ -14370,6 +15957,66 @@ export interface components {
             tag_id?: string | null;
         } & {
             [key: string]: unknown;
+        };
+        /** @description A security with the household's holding of it over its whole life. */
+        SecurityHolding: {
+            id: string;
+            ticker: string;
+            name: string;
+            cusip: string | null;
+            security_type: string | null;
+            instrument_class: components["schemas"]["InstrumentClass"];
+            display_name: string;
+            slug: string | null;
+            history: components["schemas"]["HoldingHistory"];
+        };
+        /** @description Value, money in and out, and income, from the day before the holding's first activity. change_in_value = value − net_contributions; total_return = change_in_value + income. */
+        HoldingHistory: {
+            security_id: string;
+            /** @description The baseline day; null when the household never held it */
+            from: string | null;
+            to: string;
+            summary: {
+                value: number;
+                /** @description Value already held on the baseline day: shares the ledger never saw arrive */
+                carried_in: number;
+                purchases: number;
+                sales: number;
+                /** @description Shares moved in, at market value on the day */
+                transfers_in: number;
+                transfers_out: number;
+                /** @description Value moved by conversions and custodian corrections; signed */
+                other_flows: number;
+                net_contributions: number;
+                change_in_value: number;
+                /** @description Dividends, distributions and coupons paid */
+                income: number;
+                total_return: number;
+                twr_pct: number | null;
+                twr_annualized_pct: number | null;
+                /** @description Null under 90 days */
+                xirr_pct: number | null;
+            } | null;
+            /** @description Daily running totals, weekly beyond the trailing 400 days */
+            series: {
+                date: string;
+                value: number;
+                net_contributions: number;
+                /** @description Income received to date */
+                income: number;
+            }[];
+            income_by_year: {
+                year: number;
+                amount: number;
+            }[];
+            by_account: {
+                account_id: string;
+                account_name: string;
+                value: number;
+                net_contributions: number;
+                change_in_value: number;
+                income: number;
+            }[];
         };
         SecurityDetail: {
             cusip: string | null;
@@ -14967,6 +16614,11 @@ export interface components {
         };
         TickerSearchResults: {
             results: components["schemas"]["TickerSearchResult"][];
+            /**
+             * @description Why results may be empty: ok (the providers answered), unconfigured (no search provider has a key), rate_limited (out of allowance), error (a provider failed)
+             * @enum {string}
+             */
+            status: "ok" | "unconfigured" | "rate_limited" | "error";
         };
         TickerSearchResult: {
             currency: string | null;

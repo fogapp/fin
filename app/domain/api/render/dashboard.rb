@@ -26,10 +26,8 @@ module Api
       def index
         account_ids    = resolve_account_ids
         inv            = scoped_inv(account_ids)
-        snap           = scoped_snap(account_ids)
         window_from    = date_param(:from) || 11.months.ago.beginning_of_month.to_date
         ytd_from       = Date.current.beginning_of_year
-        portfolio_date = snap.maximum(:as_of_date)
         # The same resolution the Investments page uses (per-account species
         # precedence and staleness), not "every snapshot on the latest date",
         # which drops any account whose last snapshot is older.
@@ -38,7 +36,6 @@ module Api
 
         {
           stats:               stats(inv, portfolio_scope, ytd_from, account_ids),
-          portfolio_chart:     portfolio_chart(inv, snap, portfolio_date, account_ids),
           allocation:          allocation(portfolio_scope),
           income_series:       income_series(inv, window_from),
           activity_chart:      activity_chart(inv, window_from),
@@ -46,6 +43,17 @@ module Api
           compact_stats:       compact_stats(account_ids),
           recent_transactions: recent_transactions(inv, account_ids)
         }
+      end
+
+      # The portfolio's daily value over the trailing year. Its own endpoint
+      # (GET /dashboard/portfolio_chart) rather than a key of #index: valuing
+      # every holding for a year was ~85% of a cold dashboard in production,
+      # and the ribbon and the transaction list waited behind it for a chart
+      # only one widget draws.
+      sig { returns(T::Hash[Symbol, T.untyped]) }
+      def portfolio_chart
+        account_ids = resolve_account_ids
+        { series: portfolio_series(scoped_inv(account_ids), scoped_snap(account_ids), account_ids) }
       end
 
       private
@@ -87,16 +95,25 @@ module Api
         account_ids ? ::CashTransaction.where(account_id: account_ids) : ::CashTransaction.all
       end
 
-      sig { params(inv: T.untyped, snap: T.untyped, portfolio_date: T.untyped, account_ids: T.untyped).returns(T::Hash[String, Float]) }
-      def portfolio_chart(inv, snap, portfolio_date, account_ids)
+      # From the first trade (at most a year back) through the newest
+      # snapshot.
+      sig { params(inv: T.untyped, snap: T.untyped, account_ids: T.untyped).returns(T::Hash[String, Float]) }
+      def portfolio_series(inv, snap, account_ids)
+        portfolio_date = snap.maximum(:as_of_date)
         return {} unless portfolio_date
 
-        earliest   = inv.minimum(:trade_date) || portfolio_date
-        window_from = [ portfolio_date - 1.year, earliest ].max
+        today    = Date.current
+        earliest = inv.minimum(:trade_date) || portfolio_date
+        first    = [ today - 1.year, earliest ].max.iso8601
+        last     = portfolio_date.iso8601
 
         # Same engine as the Portfolio page and net worth, so none of them
-        # can disagree.
-        ::Valuation::PortfolioSeries.call(from: window_from, to: portfolio_date, account_ids: account_ids)
+        # can disagree — and the same run of it net worth reads (trailing
+        # year through today), so a page showing both values the portfolio
+        # once. A day's value doesn't depend on the window around it, so
+        # trimming that run to this chart's dates changes no number.
+        ::Valuation::SharedPortfolioSeries.total(from: today - 1.year, to: today, account_ids: account_ids)
+                                          .select { |date, _| date.between?(first, last) }
       end
 
       sig { params(portfolio_scope: T.untyped).returns(T.untyped) }

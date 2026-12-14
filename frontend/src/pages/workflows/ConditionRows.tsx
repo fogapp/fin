@@ -7,6 +7,7 @@ import { Select } from "@/components/ui/select";
 import { humanize } from "./draftSteps";
 import type { DraftCondition } from "./draftSteps";
 import type { RegistryField } from "@/api/types";
+import { Hint } from "@/fog-ui/fog/hint";
 
 // ── Condition rows ────────────────────────────────────────────────────────────
 // Field/operator/value rows driven by the catalog fields of the workflow's
@@ -99,13 +100,15 @@ export function ConditionRows({
               )}
               {noValue && <div className="flex-1" />}
 
-              <button
-                aria-label="Remove condition"
-                onClick={() => onChange(conditions.filter((_, j) => j !== i))}
-                className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <Trash2 size={14} />
-              </button>
+              <Hint text="Remove condition">
+                <button
+                  aria-label="Remove condition"
+                  onClick={() => onChange(conditions.filter((_, j) => j !== i))}
+                  className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </Hint>
             </div>
           </div>
         );

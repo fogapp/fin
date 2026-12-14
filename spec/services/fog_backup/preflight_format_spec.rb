@@ -36,4 +36,14 @@ RSpec.describe FogBackup::Preflight, "format" do
   it "refuses a file component it cannot unpack, before anything is staged" do
     expect(check(storage_path: "files/storage.zip").errors.sole).to include("files/storage.zip", ".tar")
   end
+
+  # Restore-on-boot (fog:release) has no passphrase to ask for: one still
+  # encrypted at that point is named as such, not as a broken tar.
+  it "refuses an artifact still passphrase-encrypted, saying how to open it" do
+    sealed = encrypt_fog_artifact(build_fog_artifact(@dir), "a long household passphrase")
+    result = described_class.check(artifact_path: sealed)
+
+    expect(result.passphrase_required).to be(true)
+    expect(result.errors.sole).to include("encrypted with a passphrase", "fin:backup:decrypt")
+  end
 end

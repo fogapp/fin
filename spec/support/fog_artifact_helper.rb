@@ -35,6 +35,20 @@ module FogArtifactHelper
     system("tar", "-cf", artifact.to_s, "-C", work.to_s, "manifest.json", "db/primary.dump", storage_path, exception: true)
     artifact
   end
+
+  # The artifact wrapped as Settings → Backup downloads it with a
+  # passphrase, at a low scrypt cost (it rides in the header, so restore
+  # reads it the same way).
+  def encrypt_fog_artifact(artifact, passphrase, chunk_bytes: 4096)
+    sealed = Pathname("#{artifact}.enc")
+    artifact.open("rb") do |input|
+      sealed.open("wb") do |output|
+        FogBackup::Envelope.encrypt(input: input, output: output, passphrase: passphrase,
+                                    chunk_bytes: chunk_bytes, log_n: 10)
+      end
+    end
+    sealed
+  end
 end
 
 RSpec.configure { |config| config.include FogArtifactHelper }

@@ -83,9 +83,44 @@ RSpec.describe Alchemy::GasDriftSweep do
     set_state(ledger: BigDecimal("1.01"), observed: BigDecimal("1.0"))
 
     described_class.new.call
-    # Ledger unchanged (rebuild is async in tests) → same delta, same hash.
     result = described_class.new.call
     expect(result.swept).to eq(0)
     expect(InvestmentTransaction.count).to eq(1)
+  end
+
+  # The key used to carry the delta, and the position only caught up when a
+  # queued job ran: a second sync the same day, against a balance that had
+  # moved, booked the gas again.
+  describe "against the real ledger" do
+    let(:received) { create(:transaction_type, code: "XFER-IN", category: TransactionType::Category::TRANSFER_IN) }
+
+    before do
+      create(:investment_transaction, account: account, security: eth, transaction_type: received,
+             quantity: BigDecimal("1.01"), amount_usd: 2020, cost_usd: 2020, trade_date: Date.current - 30)
+      Positions::Rebuild.call(account: account, security: eth)
+      PositionSnapshot.create!(household_id: wallet.household_id, account_id: account.id,
+                               security: eth, as_of_date: Date.current, quantity: BigDecimal("1.0"),
+                               price: 2000, market_value: 2000,
+                               source_row_hash: "alchemy_wallet:#{wallet.id}:#{eth.id}")
+    end
+
+    def gas_rows = InvestmentTransaction.joins(:transaction_type).where(transaction_types: { code: "GAS" })
+
+    it "counts the gas in the position straight away, so a second sweep finds no drift" do
+      described_class.new.call
+
+      expect(Position.find_by!(account_id: account.id, security_id: eth.id).quantity).to eq(BigDecimal("1.0"))
+      expect(described_class.new.call.swept).to eq(0)
+      expect(gas_rows.count).to eq(1)
+    end
+
+    it "does not book again the same day when the observed balance moves" do
+      described_class.new.call
+      PositionSnapshot.find_by!(account_id: account.id, security: eth).update!(quantity: BigDecimal("0.99"))
+
+      expect(described_class.new.call.swept).to eq(0)
+      expect(gas_rows.count).to eq(1)
+      expect(gas_rows.sole.origin).to eq(LedgerOrigin::SYSTEM)
+    end
   end
 end

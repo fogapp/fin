@@ -1,4 +1,4 @@
-/** Planning widgets: budget pace, upcoming bills, subscription costs. */
+/** Planning widgets: budget pace, upcoming bills, subscription costs, FI progress, savings goals. */
 import { useQuery } from "@tanstack/react-query";
 import { queries } from "@/api/queries";
 import { EmptyChart } from "@/components/PageState";
@@ -113,6 +113,67 @@ export function SubscriptionsWidget({ showEmpty }: WidgetProps) {
           </div>
         </div>
       )}
+    </WidgetCard>,
+  );
+}
+
+export function FiProgressWidget({ showEmpty }: WidgetProps) {
+  const { data, isLoading, isError, refetch } = useQuery(queries.retirement());
+
+  if (isLoading) return <WidgetSkeleton />;
+  const shell = (children: React.ReactNode) => (
+    <WidgetShell title="FI Progress" to="/planning#section=retirement">{children}</WidgetShell>
+  );
+  if (isError) return shell(<WidgetError onRetry={() => refetch()} />);
+
+  const results = data?.results;
+  if (!data || !results || results.fire_number == null || results.progress_percent == null) {
+    return showEmpty ? shell(<EmptyChart message="No spending to plan around yet" />) : null;
+  }
+
+  return shell(
+    <WidgetCard>
+      <div className="flex items-baseline justify-between">
+        <span className="text-lg font-semibold tabular-nums">{Math.round(results.progress_percent)}%</span>
+        <span className="text-xs text-muted-foreground/70">of {formatCurrency(results.fire_number, true)}</span>
+      </div>
+      <MeterBar value={data.inputs.starting_balance} max={results.fire_number} />
+      <div className="flex items-baseline justify-between text-xs text-muted-foreground">
+        <span>
+          {results.years_to_fi === 0 ? "FI reached" : results.fi_year != null ? `FI in ${results.fi_year}` : "No FI year in sight"}
+        </span>
+        {results.success_probability != null && <span>{Math.round(results.success_probability)}% chance</span>}
+      </div>
+    </WidgetCard>,
+  );
+}
+
+export function SavingsGoalsWidget({ showEmpty }: WidgetProps) {
+  const { data, isLoading, isError, refetch } = useQuery(queries.savingsGoals());
+
+  if (isLoading) return <WidgetSkeleton />;
+  const shell = (children: React.ReactNode) => (
+    <WidgetShell title="Savings Goals" to="/planning#section=goals">{children}</WidgetShell>
+  );
+  if (isError) return shell(<WidgetError onRetry={() => refetch()} />);
+
+  const goals = data ?? [];
+  if (goals.length === 0) {
+    return showEmpty ? shell(<EmptyChart message="No savings goals yet" />) : null;
+  }
+
+  return shell(
+    <WidgetCard>
+      {goals.slice(0, 4).map((goal) => (
+        <div key={goal.id} className="space-y-1">
+          <StatRow
+            label={goal.name}
+            value={`${Math.round(goal.percent)}%`}
+            valueClassName={goal.status === "behind" ? "text-negative" : undefined}
+          />
+          <MeterBar value={goal.current_amount} max={goal.target_amount} tone={goal.status === "behind" ? "warning" : "primary"} />
+        </div>
+      ))}
     </WidgetCard>,
   );
 }

@@ -18,6 +18,8 @@ module Tiingo
   # autoloaded first.
   class Error < StandardError; end
   class RateLimitError < Error; end
+  # The symbol isn't one Tiingo carries — retrying won't change that.
+  class NotFoundError < Error; end
   class MissingKeyError < Error; end
 
   sig { returns(T.nilable(String)) }

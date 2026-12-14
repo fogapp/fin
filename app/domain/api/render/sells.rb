@@ -14,6 +14,8 @@ module Api
         from, to       = date_param(:from), date_param(:to)
         ytd_from       = Date.current.beginning_of_year
         scope          = InvestmentTransaction.sales
+        account_ids    = account_group_scope
+        scope          = scope.where(account_id: account_ids) if account_ids
         # Same windowing contract as Buys: charts/lists follow the window,
         # lifetime totals don't, period stats default to the trailing year.
         windowed       = in_window(scope, from, to)

@@ -38,7 +38,19 @@ module Api
         amount_usd  = params[:amount_usd].presence&.to_d
         description = params[:description].presence
 
-        cost_usd   = quantity && price_usd ? (quantity * price_usd).abs : nil
+        # A manual entry has no provider id to deduplicate on, so the client
+        # names the submission: a retry or double click with the same
+        # idempotency_key answers with the row the first one made.
+        row_hash = manual_row_hash(params[:idempotency_key].presence)
+        if (existing = InvestmentTransaction.find_by(source_row_hash: row_hash))
+          return render json: serialize_transaction(existing), status: :ok
+        end
+
+        # quantity × price is what an acquisition cost. A disposal's is its
+        # proceeds, not the basis it gives up — left blank, the ledger
+        # relieves the average cost instead (Positions::Ledger).
+        disposal   = Positions::Rebuild::OUTBOUND_CATEGORIES.include?(type.category)
+        cost_usd   = quantity && price_usd && !disposal ? (quantity * price_usd).abs : nil
         income_usd = InvestmentTransaction::INCOME_CATEGORIES.include?(type.category) ? amount_usd : nil
 
         txn = InvestmentTransaction.create!(
@@ -57,12 +69,19 @@ module Api
           income_local:     income_usd,
           description:      description,
           local_currency:   "USD",
-          source_row_hash:  Digest::SHA256.hexdigest("manual:#{SecureRandom.hex(16)}")
+          source_row_hash:  row_hash,
+          origin:           LedgerOrigin::MANUAL
         )
 
         RecalculatePositionService.new(transaction: txn).call
 
         render json: serialize_transaction(txn), status: :created
+      rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique => e
+        # The same submission, twice at once: the other request won the row.
+        winner = row_hash && InvestmentTransaction.find_by(source_row_hash: row_hash)
+        raise e unless winner
+
+        render json: serialize_transaction(winner), status: :ok
       end
 
       def reprocess
@@ -73,6 +92,16 @@ module Api
         else
           render json: { status: "skipped", reason: "not a purchase or sale" }
         end
+      end
+
+      private
+
+      # The key is scoped to the household, so two households (or a guess)
+      # can never land on each other's row. Without one, every request is a
+      # new entry, as it always was.
+      def manual_row_hash(key)
+        seed = key ? "#{Current.household&.id}:#{key}" : SecureRandom.hex(16)
+        Digest::SHA256.hexdigest("manual:#{seed}")
       end
     end
   end

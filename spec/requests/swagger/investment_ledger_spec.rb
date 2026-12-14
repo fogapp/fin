@@ -223,7 +223,10 @@ RSpec.describe "Investment ledger", type: :request do
           quantity:         { type: :number },
           price_usd:        { type: :number },
           amount_usd:       { type: :number },
-          description:      { type: :string }
+          description:      { type: :string },
+          idempotency_key:  { type: :string,
+                              description: "Names this submission. A repeat with the same key answers 200 with the " \
+                                           "transaction the first one created, and creates nothing." }
         },
         required: %w[account_id transaction_type trade_date]
       }

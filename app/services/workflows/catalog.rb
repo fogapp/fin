@@ -63,7 +63,9 @@ module Workflows
       "subscription.payment_missed"  => "RecurringSeries",
       "subscription.lapsed"          => "RecurringSeries",
       "subscription.charge_upcoming" => "RecurringSeries",
-      "review.month_ready"           => "Household"
+      "review.month_ready"           => "Household",
+      "allocation.drift_exceeded"    => "Household",
+      "goal.reached"                 => "SavingsGoal"
     }.freeze, T::Hash[String, String])
 
     # Condition fields per subject model. CashTransaction/InvestmentTransaction
@@ -143,6 +145,10 @@ module Workflows
       "WorkflowRun" => {
         "status"     => { type: :string, operators: [ Op::Equals, Op::NotEquals ] },
         "event_type" => { type: :string, operators: [ Op::Equals, Op::NotEquals, Op::Contains ] }
+      },
+      "SavingsGoal" => {
+        "name"          => { type: :string,  operators: [ Op::Matches, Op::Equals, Op::Contains ] },
+        "target_amount" => { type: :numeric, operators: [ Op::Equals, Op::GreaterThan, Op::LessThan ] }
       }
     }.freeze, T::Hash[String, T.untyped])
 

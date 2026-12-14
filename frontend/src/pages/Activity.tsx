@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { ErrorState } from "@/components/PageState";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SkeletonList } from "@/components/ui/skeleton";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { ActivityGroupRow, ActivityRow } from "./activity/ActivityRow";
 import { HealthStrip } from "./activity/HealthStrip";
 import { ReconciliationInbox } from "./activity/ReconciliationInbox";
@@ -62,7 +62,7 @@ export function Activity() {
           </div>
 
           {/* Timeline filters */}
-          <Tabs
+          <Segmented
             value={filterKey}
             onChange={applyFilter}
             size="sm"

@@ -17,6 +17,8 @@ module Metrics
       Definitions::DividendIncome,
       Definitions::InvestmentBuyVolume,
       Definitions::PortfolioValue,
+      Definitions::PortfolioVolatility,
+      Definitions::PortfolioMaxDrawdown,
       Definitions::NetWorth,
       Definitions::CryptoValue
     ].freeze

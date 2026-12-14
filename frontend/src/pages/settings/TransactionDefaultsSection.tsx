@@ -1,6 +1,7 @@
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { useTransactionDefaults, PAGE_SIZE_OPTIONS } from "@/hooks/useTransactionDefaults";
-import { DisplayOptionsPanel } from "@/components/FilterBar";
+import { ALL_COLUMNS, COLUMN_LABELS, GROUP_OPTIONS, SORT_FIELDS } from "@/lib/transactionTable";
+import { TableDisplayPanel } from "@/fog-ui/fog/table-filter-bar";
 import { SettingsSection, SettingsSubsection, SettingsResetButton } from "@/pages/settings/SettingsSection";
 import { SettingsToggle } from "@/pages/settings/shared";
 
@@ -12,20 +13,28 @@ export function TransactionDefaults() {
       title="Table Defaults"
       description="Default sort, grouping, and visible columns applied when any transaction table first loads."
     >
-      <DisplayOptionsPanel
-        columns={d.columns}
-        onColumnsChange={d.setColumns}
-        groupBy={d.groupBy}
-        onGroupByChange={d.setGroupBy}
-        primarySort={d.primarySort}
-        onPrimarySort={d.setPrimarySort}
-        secondarySort={d.secondarySort}
-        onSecondarySort={d.setSecondarySort}
-        className="w-full space-y-6 p-0"
+      {/* What a table's Display popover starts from: the same panel, inline. */}
+      <TableDisplayPanel
+        className="w-full max-w-md p-0"
+        display={{
+          groupBy: { value: d.groupBy, options: GROUP_OPTIONS, onChange: d.setGroupBy },
+          sort: {
+            fields: SORT_FIELDS,
+            primary: { key: d.primarySort.field, direction: d.primarySort.dir },
+            onPrimary: (s) => d.setPrimarySort({ field: s.key, dir: s.direction }),
+            secondary: d.secondarySort ? { key: d.secondarySort.field, direction: d.secondarySort.dir } : null,
+            onSecondary: (s) => d.setSecondarySort(s ? { field: s.key, dir: s.direction } : null),
+          },
+          columns: {
+            all: ALL_COLUMNS.map((key) => ({ key, label: COLUMN_LABELS[key] })),
+            hidden: ALL_COLUMNS.filter((c) => !d.columns.includes(c)),
+            onHiddenChange: (hidden) => d.setColumns(ALL_COLUMNS.filter((c) => !hidden.includes(c))),
+          },
+        }}
       />
 
       <SettingsSubsection label="Rows per page">
-        <Tabs
+        <Segmented
           size="sm"
           value={String(d.pageSize)}
           onChange={(v) => d.setPageSize(Number(v) as typeof PAGE_SIZE_OPTIONS[number])}

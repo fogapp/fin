@@ -113,6 +113,14 @@ describe("Net worth page", () => {
     expect(apiMock.get).toHaveBeenCalledWith(`/net_worth?from=${from}&to=${to}`);
   });
 
+  it("points to Planning for where net worth is heading", async () => {
+    renderApp({ initialPath: "/net-worth", initialToken: "tok" });
+
+    const link = await screen.findByRole("link", { name: /where this is heading in Planning/ });
+    expect(link).toHaveAttribute("href", "/planning#section=retirement");
+    expect(apiMock.get.mock.calls.some(([path]) => String(path).includes("projection"))).toBe(false);
+  });
+
   it("shows the change over the selected range beside each line", async () => {
     renderApp({ initialPath: "/net-worth", initialToken: "tok" });
     const sheet = within(await screen.findByRole("table"));

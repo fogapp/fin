@@ -1,4 +1,4 @@
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { useTransactionDefaults } from "@/hooks/useTransactionDefaults";
 import { SEARCH_ENGINES, searchEngineById } from "@/lib/searchEngines";
 import { SettingsSection, SettingsSubsection } from "@/pages/settings/SettingsSection";
@@ -13,7 +13,7 @@ export function TransactionSearch() {
       description="Clicking a transaction's description in the detail pane opens a web search for it — useful for identifying a raw bank descriptor."
     >
       <SettingsSubsection label="Search engine">
-        <Tabs
+        <Segmented
           size="sm"
           aria-label="Search engine"
           value={engine.id}

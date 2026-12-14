@@ -131,11 +131,12 @@ describe("Settings → Brokers section", () => {
 
     expect(await screen.findByText("Vanguard")).toBeInTheDocument();
 
-    // Fidelity has 2 accounts → its delete button is disabled with a hint title.
-    expect(screen.getByTitle("Has accounts — delete those first")).toBeDisabled();
+    // Fidelity has 2 accounts → its delete button is disabled.
+    const deletes = screen.getAllByRole("button", { name: "Delete broker" });
+    expect(deletes.filter((b) => (b as HTMLButtonElement).disabled)).toHaveLength(1);
 
     // Vanguard has 0 accounts → deletable, behind the confirm dialog.
-    fireEvent.click(screen.getByTitle("Delete"));
+    fireEvent.click(deletes.find((b) => !(b as HTMLButtonElement).disabled)!);
 
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Delete Vanguard?")).toBeInTheDocument();
@@ -163,7 +164,7 @@ describe("Settings → Devices section", () => {
 
     expect(await screen.findByText("MacBook Pro")).toBeInTheDocument();
 
-    const removeButtons = screen.getAllByTitle("Remove");
+    const removeButtons = screen.getAllByRole("button", { name: "Remove" });
     expect(removeButtons).toHaveLength(2);
     fireEvent.click(removeButtons[0]);
 
@@ -205,7 +206,7 @@ describe("Settings → Issues section", () => {
     expect(screen.getByText("audit/balances")).toBeInTheDocument();
     expect(screen.getByText("Uncategorized merchants")).toBeInTheDocument();
     // Sidebar nav label shows the active-issue count.
-    expect(screen.getByRole("button", { name: /Issues\s?2/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Issues\s?2/ })).toBeInTheDocument();
     // error → destructive icon; warning → amber icon (lucide class names vary
     // by version, so match on the color classes the component applies).
     expect(container.querySelector("svg.text-destructive.shrink-0")).not.toBeNull();
@@ -255,7 +256,7 @@ describe("Settings → Issues section", () => {
 
     expect(await screen.findByText("Stale account balance")).toBeInTheDocument();
 
-    fireEvent.click(screen.getAllByTitle("Dismiss")[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Dismiss issue" })[0]);
 
     await waitFor(() => {
       expect(apiMock.delete).toHaveBeenCalledWith("/issues/i1");
@@ -327,9 +328,46 @@ describe("Settings → Issues section", () => {
 
 // ── Market (seeded sync workflows) ────────────────────────────────────────────
 
+const MARKET_HEALTH = {
+  instruments: { tracked: 14, priced: 12, up_to_date: 9, due: 1, failing: 1, disabled: 1 },
+  last_synced_at: "2026-11-20T18:47:25Z",
+  providers: [
+    { provider: "tiingo", configured: true, blocked_until: "2026-11-20T19:01:00Z",
+      windows: [{ window: "hour", used: 50, limit: 50 }, { window: "day", used: 96, limit: 1000 }] },
+    { provider: "coin_market_cap", configured: false, blocked_until: null, windows: [] },
+  ],
+  problems: [
+    { id: "s1", param: "BRK.B", ticker: "BRK.B", name: "Berkshire Hathaway (BRK.B)", instrument_class: "equity",
+      provider: "tiingo", disabled: false, consecutive_failures: 2, last_error: "Tiingo HTTP 404: Ticker 'BRK.B' not found",
+      last_attempt_at: "2026-11-20T13:00:03Z", last_success_at: null, latest_price_date: "2026-11-12" },
+    { id: "s2", param: "MINKY", ticker: "MINKY", name: "Minky (MINKY)", instrument_class: "crypto",
+      provider: "tiingo", disabled: true, consecutive_failures: 4, last_error: "tiingo returned no prices for MINKY",
+      last_attempt_at: "2026-11-19T13:00:03Z", last_success_at: null, latest_price_date: null },
+  ],
+};
+
 describe("Settings → Market section", () => {
+  it("shows how current prices are, what a provider can't price, and its allowance", async () => {
+    installGetStub({ "/workflows": SEEDED_WORKFLOWS, "/market/health": MARKET_HEALTH });
+
+    renderApp({ initialPath: "/settings#topic=market", initialToken: "tok" });
+
+    expect(await screen.findByText("Up to date")).toBeInTheDocument();
+    expect(screen.getByText("50 of 50 requests this hour · 96 of 1000 requests this day")).toBeInTheDocument();
+    expect(screen.getByText(/rate limited until/)).toBeInTheDocument();
+    // An unconfigured provider has no allowance to report.
+    expect(screen.queryByText("CoinMarketCap")).not.toBeInTheDocument();
+
+    const failing = screen.getByRole("link", { name: "Berkshire Hathaway (BRK.B)" });
+    expect(failing).toHaveAttribute("href", "/market#id=BRK.B");
+    expect(screen.getByText("Tiingo failed 2 times running; retrying.")).toBeInTheDocument();
+    expect(screen.getByText("Tiingo HTTP 404: Ticker 'BRK.B' not found")).toBeInTheDocument();
+    expect(screen.getByText(/Tiingo doesn't price this — no longer asked/)).toBeInTheDocument();
+    expect(screen.getByText("No prices")).toBeInTheDocument();
+  });
+
   it("lists the seeded market sync workflows with schedule and edit links", async () => {
-    installGetStub({ "/workflows": SEEDED_WORKFLOWS });
+    installGetStub({ "/workflows": SEEDED_WORKFLOWS, "/market/health": MARKET_HEALTH });
 
     renderApp({ initialPath: "/settings#topic=market", initialToken: "tok" });
 
@@ -367,7 +405,8 @@ describe("Settings → Activity topic", () => {
 
     renderApp({ initialPath: "/settings", initialToken: "tok" });
 
-    fireEvent.click(await screen.findByRole("button", { name: /Activity/ }));
+    const more = await screen.findByRole("navigation", { name: "More in Settings" });
+    fireEvent.click(within(more).getByRole("link", { name: /Activity/ }));
 
     expect(await screen.findByRole("heading", { name: "Activity" })).toBeInTheDocument();
   });
@@ -434,11 +473,11 @@ describe("Settings → Brokers section → rename", () => {
     renderApp({ initialPath: "/settings#topic=brokers", initialToken: "tok" });
 
     expect(await screen.findByText("Vanguard")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[1]);
 
     const input = screen.getAllByLabelText("Broker name").find((el) => (el as HTMLInputElement).value === "Vanguard")!;
     fireEvent.change(input, { target: { value: "  Vanguard Brokerage  " } });
-    fireEvent.click(screen.getByTitle("Save"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => {
       expect(apiMock.patch).toHaveBeenCalledWith("/brokers/b2", { name: "Vanguard Brokerage" });
@@ -449,7 +488,7 @@ describe("Settings → Brokers section → rename", () => {
     renderApp({ initialPath: "/settings#topic=brokers", initialToken: "tok" });
 
     expect(await screen.findByText("Vanguard")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[1]);
 
     const input = screen.getAllByLabelText("Broker name").find((el) => (el as HTMLInputElement).value === "Vanguard")!;
     fireEvent.change(input, { target: { value: "Renamed" } });
@@ -465,10 +504,10 @@ describe("Settings → Brokers section → rename", () => {
     renderApp({ initialPath: "/settings#topic=brokers", initialToken: "tok" });
 
     expect(await screen.findByText("Vanguard")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[1]);
 
     fireEvent.change(screen.getAllByLabelText("Broker name").find((el) => (el as HTMLInputElement).value === "Vanguard")!, { target: { value: "Fidelity" } });
-    fireEvent.click(screen.getByTitle("Save"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText("Name has already been taken")).toBeInTheDocument();
   });
@@ -477,10 +516,10 @@ describe("Settings → Brokers section → rename", () => {
     renderApp({ initialPath: "/settings#topic=brokers", initialToken: "tok" });
 
     expect(await screen.findByText("Vanguard")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[1]);
 
     fireEvent.change(screen.getAllByLabelText("Broker name").find((el) => (el as HTMLInputElement).value === "Vanguard")!, { target: { value: "   " } });
-    expect(screen.getByTitle("Save")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     expect(apiMock.patch).not.toHaveBeenCalled();
   });
 });
@@ -490,7 +529,7 @@ describe("Settings → Devices section → rename", () => {
     renderApp({ initialPath: "/settings#topic=devices", initialToken: "tok" });
 
     expect(await screen.findByText("MacBook Pro")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]);
 
     const input = await screen.findByLabelText("Device name");
     expect(input).toHaveValue("MacBook Pro");
@@ -506,7 +545,7 @@ describe("Settings → Devices section → rename", () => {
     renderApp({ initialPath: "/settings#topic=devices", initialToken: "tok" });
 
     expect(await screen.findByText("Unnamed device")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[1]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[1]);
 
     expect(await screen.findByLabelText("Device name")).toHaveValue("");
   });
@@ -515,7 +554,7 @@ describe("Settings → Devices section → rename", () => {
     renderApp({ initialPath: "/settings#topic=devices", initialToken: "tok" });
 
     expect(await screen.findByText("MacBook Pro")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]);
 
     const input = await screen.findByLabelText("Device name");
     fireEvent.change(input, { target: { value: "   " } });
@@ -529,7 +568,7 @@ describe("Settings → Devices section → rename", () => {
     renderApp({ initialPath: "/settings#topic=devices", initialToken: "tok" });
 
     expect(await screen.findByText("MacBook Pro")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]);
 
     const input = await screen.findByLabelText("Device name");
     fireEvent.change(input, { target: { value: "" } });
@@ -545,7 +584,7 @@ describe("Settings → Devices section → rename", () => {
     renderApp({ initialPath: "/settings#topic=devices", initialToken: "tok" });
 
     expect(await screen.findByText("MacBook Pro")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]);
 
     fireEvent.change(await screen.findByLabelText("Device name"), { target: { value: "Studio Mac" } });
     fireEvent.click(screen.getByText("Save"));
@@ -559,7 +598,7 @@ describe("Settings → Devices section → rename", () => {
     renderApp({ initialPath: "/settings#topic=devices", initialToken: "tok" });
 
     expect(await screen.findByText("MacBook Pro")).toBeInTheDocument();
-    fireEvent.click(screen.getAllByTitle("Rename")[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "Rename" })[0]);
 
     fireEvent.change(await screen.findByLabelText("Device name"), { target: { value: "Nope" } });
     fireEvent.click(screen.getByText("Cancel"));
@@ -686,13 +725,13 @@ describe("Settings → Transactions section", () => {
     localStorage.setItem("prefs-migrated-v1", "1"); // skip the one-time LS → server migration
     renderApp({ initialPath: "/settings#topic=transactions", initialToken: "tok" });
 
-    const tablist = await screen.findByRole("tablist", { name: "Search engine" });
-    expect(within(tablist).getByRole("tab", { name: "Google" })).toHaveAttribute("aria-selected", "true");
+    const tablist = await screen.findByRole("group", { name: "Search engine" });
+    expect(within(tablist).getByRole("button", { name: "Google" })).toHaveAttribute("aria-pressed", "true");
 
-    fireEvent.click(within(tablist).getByRole("tab", { name: "Brave" }));
+    fireEvent.click(within(tablist).getByRole("button", { name: "Brave" }));
 
     await waitFor(() =>
-      expect(within(tablist).getByRole("tab", { name: "Brave" })).toHaveAttribute("aria-selected", "true"));
+      expect(within(tablist).getByRole("button", { name: "Brave" })).toHaveAttribute("aria-pressed", "true"));
     // The write itself is debounced, so it lands a moment after the click.
     await waitFor(
       () => expect(apiMock.patch).toHaveBeenCalledWith("/preferences", {
@@ -751,7 +790,7 @@ describe("Settings → Timeframes section", () => {
   it("adds a rolling window with a suggested label", async () => {
     await open();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Last N…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Last N…" }));
     fireEvent.change(screen.getByLabelText("Last"), { target: { value: "2" } });
     fireEvent.change(screen.getByLabelText("Unit"), { target: { value: "years" } });
     expect(screen.getByLabelText("Button label")).toHaveAttribute("placeholder", "2Y");
@@ -766,7 +805,7 @@ describe("Settings → Timeframes section", () => {
   it("adds a fixed date range under a custom label", async () => {
     await open();
 
-    fireEvent.click(screen.getByRole("tab", { name: "Date range" }));
+    fireEvent.click(screen.getByRole("button", { name: "Date range" }));
     fireEvent.change(screen.getByLabelText("From"), { target: { value: "2023-10-01" } });
     fireEvent.change(screen.getByLabelText("To"), { target: { value: "2024-09-30" } });
     fireEvent.change(screen.getByLabelText("Button label"), { target: { value: "FY24" } });

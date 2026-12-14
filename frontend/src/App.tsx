@@ -16,6 +16,7 @@ import { Register } from "@/pages/Register";
 import { JoinDevice } from "@/pages/JoinDevice";
 import { SigninComplete, SigninLink } from "@/pages/SigninHandoff";
 import { ConnectApp, ConnectAppSignin } from "@/pages/ConnectApp";
+import { loginPath, readReturnTo } from "@/fog-ui/fog/return-to";
 
 // Every app page is route-split so the initial bundle carries no page code
 // (and none of Recharts/dnd-kit/Plaid). AppShell renders the Suspense
@@ -30,8 +31,10 @@ const Accounts          = lazy(() => import("@/pages/Accounts").then((m) => ({ d
 const Cashflow          = lazy(() => import("@/pages/Cashflow").then((m) => ({ default: m.Cashflow })));
 const Investments       = lazy(() => import("@/pages/Investments").then((m) => ({ default: m.Investments })));
 const Taxes             = lazy(() => import("@/pages/Taxes").then((m) => ({ default: m.Taxes })));
+const Planning          = lazy(() => import("@/pages/Planning").then((m) => ({ default: m.Planning })));
 const Market            = lazy(() => import("@/pages/Market").then((m) => ({ default: m.Market })));
 const SecurityDetail    = lazy(() => import("@/pages/SecurityDetail").then((m) => ({ default: m.SecurityDetail })));
+const HoldingDetail     = lazy(() => import("@/pages/HoldingDetail").then((m) => ({ default: m.HoldingDetail })));
 const StatsIndex        = lazy(() => import("@/pages/stats/StatsIndex").then((m) => ({ default: m.StatsIndex })));
 const StatDetail        = lazy(() => import("@/pages/stats/StatDetail").then((m) => ({ default: m.StatDetail })));
 const Tags              = lazy(() => import("@/pages/Tags").then((m) => ({ default: m.Tags })));
@@ -52,6 +55,19 @@ function SectionRedirect({ to, section }: { to: string; section: string }) {
   const params = new URLSearchParams(location.hash.slice(1));
   params.set("section", section);
   return <Navigate to={{ pathname: to, hash: params.toString() }} replace />;
+}
+
+// Signed out on a page that needs a session: sign in, then come back here.
+function SigninFirst() {
+  const { pathname, search, hash } = useLocation();
+  return <Navigate to={loginPath(pathname + search + hash)} replace />;
+}
+
+// Already signed in on /login (a second tab, a back button): straight on to
+// where the sign-in was headed.
+function SignedIn() {
+  const { search } = useLocation();
+  return <Navigate to={readReturnTo(search)} replace />;
 }
 
 export default function App() {
@@ -84,6 +100,7 @@ export function AppRoutes() {
         <Route path="auth/link"     element={<SigninLink />} />
         {/* fog's consent page: a household admin lets an app read Fin. */}
         <Route path="connect/:ticket" element={<ConnectApp />} />
+        <Route path="login" element={<SignedIn />} />
         <Route element={<AppShell />}>
           <Route index element={<Dashboard />} />
           <Route path="net-worth" element={<SectionRedirect to="/investments" section="net_worth" />} />
@@ -93,10 +110,12 @@ export function AppRoutes() {
           <Route path="budget" element={<SectionRedirect to="/cashflow" section="budget" />} />
           <Route path="subscriptions" element={<SectionRedirect to="/cashflow" section="subscriptions" />} />
           <Route path="investments" element={<Investments />} />
+          <Route path="planning" element={<Planning />} />
           <Route path="equity" element={<SectionRedirect to="/investments" section="equity" />} />
           <Route path="taxes" element={<Taxes />} />
           <Route path="market" element={<Market />} />
           <Route path="market/:id" element={<SecurityDetail />} />
+          <Route path="holdings/:id" element={<HoldingDetail />} />
           <Route path="review" element={<MonthlyReview />} />
           <Route path="stats" element={<StatsIndex />} />
           <Route path="stats/:key" element={<StatDetail />} />
@@ -128,7 +147,7 @@ export function AppRoutes() {
       <Route path="auth/complete" element={<SigninComplete />} />
       <Route path="auth/link"     element={<SigninLink />} />
       <Route path="connect/:ticket" element={<ConnectAppSignin />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<SigninFirst />} />
     </Routes>
   );
 }

@@ -47,6 +47,9 @@ export function AddInvestmentTransactionDrawer({ securityId, securityTicker, onC
     description: "",
   });
   const [error, setError] = useState<string | null>(null);
+  // One key per open drawer: a double click or a retried request is the same
+  // entry, and the server answers with the row it already made.
+  const [idempotencyKey] = useState(() => crypto.randomUUID());
 
   const set = (field: keyof FormState, value: string) =>
     setForm((f) => ({ ...f, [field]: value }));
@@ -64,6 +67,7 @@ export function AddInvestmentTransactionDrawer({ securityId, securityTicker, onC
         price_usd:        form.price_usd || undefined,
         amount_usd:       form.amount_usd || undefined,
         description:      form.description || undefined,
+        idempotency_key:  idempotencyKey,
       }),
     onSuccess: () => {
       invalidate(qc, queries.security(securityTicker).queryKey);

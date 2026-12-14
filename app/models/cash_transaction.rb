@@ -42,6 +42,9 @@ class CashTransaction < ApplicationRecord
   belongs_to :merchant, optional: true
   has_many :cash_transaction_tags, dependent: :destroy
   has_many :tags, through: :cash_transaction_tags
+  # Where this payment's paperwork lives in other apps (TransactionLinks).
+  # Adding or removing one touches this row, so the change feed carries it.
+  has_many :transaction_links, -> { order(:created_at, :id) }, dependent: :delete_all, inverse_of: :cash_transaction
   has_one :recurring_occurrence, dependent: :nullify
   has_one :recurring_series, through: :recurring_occurrence
 
@@ -49,6 +52,7 @@ class CashTransaction < ApplicationRecord
   validates :amount, presence: true
   validates :transaction_date, presence: true
   validates :source_row_hash, presence: true, uniqueness: true
+  validates :origin, inclusion: { in: LedgerOrigin::ALL }
 
   scope :recent,    -> { order(transaction_date: :desc, created_at: :desc) }
   scope :sales,     -> { where(transaction_type: TransactionType::Sale.serialize) }
@@ -121,6 +125,13 @@ class CashTransaction < ApplicationRecord
   sig { returns(T::Boolean) }
   def credit?
     amount.positive?
+  end
+
+  # Settled, as opposed to still pending at the bank. Only Plaid says a row
+  # is pending (Plaid::TransactionSync); imported and manual rows are posted.
+  sig { returns(T::Boolean) }
+  def posted?
+    !pending
   end
 
   private

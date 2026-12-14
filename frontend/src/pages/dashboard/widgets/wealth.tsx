@@ -41,6 +41,7 @@ export function NetWorthWidget({ showEmpty }: WidgetProps) {
         xKey="date"
         height={120}
         area
+        yDomain="fit"
       />
     </div>,
   );

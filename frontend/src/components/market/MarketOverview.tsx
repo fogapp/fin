@@ -1,13 +1,18 @@
 /**
- * The Market page's home pane: benchmark indices strip, a portfolio pulse
- * row, biggest movers among tracked instruments, and an aggregated news
- * feed — the Google Finance-style overview, scoped to the household's
- * tracked universe.
+ * The Market page's home pane, in two columns. The main column is the
+ * household's universe at a glance: the benchmark indices, then every
+ * holding and every watched security as a quote table. The right rail is
+ * the day's pulse: the portfolio, the biggest movers among tracked
+ * instruments, and an aggregated news feed. The columns stack when the
+ * pane is narrow — a container query, since the pane's width depends on
+ * the list column and the app sidebar rather than the window.
  */
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ArrowDownRight, Newspaper } from "lucide-react";
 import { queries } from "@/api/queries";
 import { PageHeader } from "@/components/layout/PageHeader";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -15,15 +20,20 @@ import { ErrorState } from "@/components/PageState";
 import { ChartLabel } from "@/components/charts";
 import { TrendSparkline } from "./TrendSparkline";
 import { ChangePct } from "./ChangePct";
+import { SecurityTable } from "./SecurityTable";
 import { cn, formatCurrency, formatDate, moneyColor } from "@/lib/utils";
-import type { MoverStat, MarketNewsItem } from "@/api/types";
+import type { MoverStat, MarketNewsItem, SecuritySummary } from "@/api/types";
 
 interface Props {
   onSelect: (param: string) => void;
 }
 
+/** Articles shown before "Show all". */
+const NEWS_PREVIEW = 6;
+
 export function MarketOverview({ onSelect }: Props) {
   const { data: summary, isLoading, isError, refetch } = useQuery(queries.marketSummary());
+  const { data: securities = [] } = useQuery(queries.securities());
   const { data: portfolio } = useQuery(queries.portfolio());
   const { data: performance } = useQuery(queries.portfolioPerformance());
 
@@ -38,106 +48,207 @@ export function MarketOverview({ onSelect }: Props) {
   }
 
   const indices = (summary.indices ?? []).filter((i) => i.close != null);
-  const news = summary.news ?? [];
   const gainers = summary.movers?.gainers ?? [];
   const losers = summary.movers?.losers ?? [];
-  const hasMovers = gainers.length > 0 || losers.length > 0;
 
-  const portfolioSummary = portfolio?.summary;
-  const history = portfolio?.portfolio_history
-    ? Object.entries(portfolio.portfolio_history).sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v)
-    : [];
+  const holdings = securities.filter((s) => s.market_value > 0).sort((a, b) => b.market_value - a.market_value);
+  const holdingsTotal = holdings.reduce((sum, s) => sum + s.market_value, 0);
+  const watchlist = securities.filter((s) => s.watched);
 
   return (
     <div className="flex flex-col">
       <PageHeader title="Market" level={1} subtitle={summary.as_of ? `as of ${formatDate(summary.as_of)}` : undefined} />
 
-      <div className="space-y-6 p-6">
-        {/* Indices strip */}
-        {indices.length > 0 && (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            {indices.map((index) => (
-              <Card key={index.symbol}>
-                <CardContent className="flex items-center justify-between gap-2 p-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-medium text-muted-foreground">{index.label}</p>
-                    <p className="text-sm font-semibold tabular-nums">{formatCurrency(index.close!)}</p>
-                    <ChangePct value={index.day_change_pct} className="text-xs font-medium" />
+      <div className="@container p-6">
+        <div className="grid gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_22rem]">
+          {/* Main column: indices, holdings, watchlist */}
+          <div className="min-w-0 space-y-6">
+            {indices.length > 0 && (
+              <section aria-label="Indices">
+                <ChartLabel>Indices</ChartLabel>
+                <div className="@container">
+                  <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
+                    {indices.map((index) => (
+                      <Card key={index.symbol}>
+                        <CardContent className="flex items-center justify-between gap-2 p-3">
+                          <div className="min-w-0">
+                            {/* The level shown is the tracking ETF's share price, not the
+                                index's own — name the ETF so the number isn't read as one. */}
+                            <p className="truncate text-xs font-medium text-muted-foreground" title={`${index.symbol}, the ETF tracking the ${index.label}`}>
+                              {index.label} <span className="font-normal">· {index.symbol}</span>
+                            </p>
+                            <p className="text-sm font-semibold tabular-nums">{formatCurrency(index.close!)}</p>
+                            <ChangePct value={index.day_change_pct} className="text-xs font-medium" />
+                          </div>
+                          <TrendSparkline data={index.spark} className="shrink-0" />
+                        </CardContent>
+                      </Card>
+                    ))}
                   </div>
-                  <TrendSparkline data={index.spark} className="shrink-0" />
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-
-        {/* Portfolio pulse */}
-        {portfolioSummary && portfolioSummary.total_value > 0 && (
-          <div>
-            <ChartLabel>Your Portfolio</ChartLabel>
-            <Card>
-              <CardContent className="flex flex-wrap items-center gap-x-8 gap-y-3 p-4">
-                <div>
-                  <p className="text-xs text-muted-foreground">Total value</p>
-                  <p className="text-xl font-bold tabular-nums tracking-tight">
-                    {formatCurrency(portfolioSummary.total_value, true)}
-                  </p>
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Unrealized G/L</p>
-                  <p className={cn("text-sm font-semibold tabular-nums",
-                    moneyColor(portfolioSummary.unrealized_gl))}>
-                    {portfolioSummary.unrealized_gl >= 0 ? "+" : ""}{formatCurrency(portfolioSummary.unrealized_gl, true)}
-                  </p>
-                </div>
-                {performance?.twr_pct != null && (
-                  <div title="Time-weighted return: performance of the picks themselves, comparable to a benchmark.">
-                    <p className="text-xs text-muted-foreground">TWR (1Y)</p>
-                    <p className="text-sm font-semibold"><ChangePct value={performance.twr_pct} /></p>
-                  </div>
-                )}
-                {performance?.xirr_pct != null && (
-                  <div title="Money-weighted return (XIRR): what your invested dollars actually earned, including timing.">
-                    <p className="text-xs text-muted-foreground">XIRR (1Y)</p>
-                    <p className="text-sm font-semibold"><ChangePct value={performance.xirr_pct} /></p>
-                  </div>
-                )}
-                {history.length > 1 && (
-                  <TrendSparkline data={history} width={120} height={32} className="ml-auto" />
-                )}
-              </CardContent>
-            </Card>
-          </div>
-        )}
+              </section>
+            )}
 
-        {/* Movers */}
-        {hasMovers && (
-          <div className="grid gap-6 md:grid-cols-2">
+            {holdings.length > 0 && (
+              <section aria-label="Your holdings">
+                <SectionHeading title="Your holdings" securities={holdings} />
+                <Card>
+                  <CardContent className="p-0">
+                    <SecurityTable securities={holdings} holdingsTotal={holdingsTotal} onSelect={onSelect} aria-label="Your holdings" />
+                  </CardContent>
+                </Card>
+              </section>
+            )}
+
+            <section aria-label="Watchlist">
+              <SectionHeading title="Watchlist" securities={watchlist} />
+              {watchlist.length === 0 ? (
+                <Card>
+                  <CardContent className="p-4 text-xs text-muted-foreground">
+                    Nothing watched yet. Add a ticker with + to follow it here.
+                  </CardContent>
+                </Card>
+              ) : (
+                <Card>
+                  <CardContent className="p-0">
+                    <SecurityTable securities={watchlist} onSelect={onSelect} aria-label="Watchlist" />
+                  </CardContent>
+                </Card>
+              )}
+            </section>
+          </div>
+
+          {/* Right rail: portfolio, movers, news */}
+          <aside className="min-w-0 space-y-6" aria-label="Today">
+            {portfolio?.summary && portfolio.summary.total_value > 0 && (
+              <PortfolioCard
+                totalValue={portfolio.summary.total_value}
+                unrealizedGl={portfolio.summary.unrealized_gl}
+                history={portfolio.portfolio_history
+                  ? Object.entries(portfolio.portfolio_history).sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v)
+                  : []}
+                holdings={holdings}
+                twrPct={performance?.twr_pct ?? null}
+                xirrPct={performance?.xirr_pct ?? null}
+              />
+            )}
             <MoversList title="Top Gainers" icon={ArrowUpRight} movers={gainers} onSelect={onSelect} />
             <MoversList title="Top Losers" icon={ArrowDownRight} movers={losers} onSelect={onSelect} />
-          </div>
-        )}
-
-        {/* News feed */}
-        <div>
-          <ChartLabel>News</ChartLabel>
-          {news.length === 0 ? (
-            <EmptyState
-              icon={Newspaper}
-              title="No news yet"
-              description="News syncs for tracked equities as providers publish it."
-              className="py-10"
-            />
-          ) : (
-            <div className="divide-y">
-              {news.map((article) => (
-                <NewsRow key={article.url} article={article} onSelect={onSelect} />
-              ))}
-            </div>
-          )}
+            <NewsFeed news={summary.news ?? []} onSelect={onSelect} />
+          </aside>
         </div>
       </div>
     </div>
+  );
+}
+
+/** Section label with the day's breadth: how many rows are up and down. */
+function SectionHeading({ title, securities }: { title: string; securities: SecuritySummary[] }) {
+  const up = securities.filter((s) => (s.day_change_pct ?? 0) > 0).length;
+  const down = securities.filter((s) => (s.day_change_pct ?? 0) < 0).length;
+  return (
+    <div className="mb-2 flex items-baseline justify-between gap-2">
+      <p className="text-xs font-medium text-muted-foreground">{title}</p>
+      {up + down > 0 && (
+        <p className="text-caption tabular-nums text-muted-foreground">
+          <span className="text-positive">{up} up</span> · <span className="text-negative">{down} down</span>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function PortfolioCard({ totalValue, unrealizedGl, history, holdings, twrPct, xirrPct }: {
+  totalValue: number;
+  unrealizedGl: number;
+  history: number[];
+  holdings: SecuritySummary[];
+  twrPct: number | null;
+  xirrPct: number | null;
+}) {
+  // Today's move, estimated from each priced holding's day change: a value V
+  // after a p% day was V / (1 + p/100) the session before.
+  const priced = holdings.filter((s) => s.day_change_pct != null);
+  const dayChange = priced.reduce((sum, s) => sum + s.market_value * s.day_change_pct! / (100 + s.day_change_pct!), 0);
+  const pricedValue = priced.reduce((sum, s) => sum + s.market_value, 0);
+  const dayChangePct = pricedValue - dayChange > 0 ? (dayChange / (pricedValue - dayChange)) * 100 : null;
+
+  return (
+    <section aria-label="Your portfolio">
+      <ChartLabel>Your Portfolio</ChartLabel>
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <p className="text-xs text-muted-foreground">Total value</p>
+              <p className="text-xl font-bold tabular-nums tracking-tight">{formatCurrency(totalValue, true)}</p>
+            </div>
+            {history.length > 1 && <TrendSparkline data={history} width={120} height={32} />}
+          </div>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+            {priced.length > 0 && (
+              <div title="Estimated from today's change in each priced holding.">
+                <p className="text-xs text-muted-foreground">Today</p>
+                <p className={cn("text-sm font-semibold tabular-nums", moneyColor(dayChange))}>
+                  {dayChange >= 0 ? "+" : ""}{formatCurrency(dayChange, true)}
+                  {dayChangePct != null && <ChangePct value={dayChangePct} className="ml-1.5 text-xs font-medium" />}
+                </p>
+              </div>
+            )}
+            <div>
+              <p className="text-xs text-muted-foreground">Unrealized G/L</p>
+              <p className={cn("text-sm font-semibold tabular-nums", moneyColor(unrealizedGl))}>
+                {unrealizedGl >= 0 ? "+" : ""}{formatCurrency(unrealizedGl, true)}
+              </p>
+            </div>
+            {twrPct != null && (
+              <div title="Time-weighted return: performance of the picks themselves, comparable to a benchmark.">
+                <p className="text-xs text-muted-foreground">TWR (1Y)</p>
+                <p className="text-sm font-semibold"><ChangePct value={twrPct} /></p>
+              </div>
+            )}
+            {xirrPct != null && (
+              <div title="Money-weighted return (XIRR): what your invested dollars actually earned, including timing.">
+                <p className="text-xs text-muted-foreground">XIRR (1Y)</p>
+                <p className="text-sm font-semibold"><ChangePct value={xirrPct} /></p>
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
+function NewsFeed({ news, onSelect }: { news: MarketNewsItem[]; onSelect: (param: string) => void }) {
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? news : news.slice(0, NEWS_PREVIEW);
+
+  return (
+    <section aria-label="News">
+      <ChartLabel>News</ChartLabel>
+      {news.length === 0 ? (
+        <EmptyState
+          icon={Newspaper}
+          title="No news yet"
+          description="News syncs for tracked equities as providers publish it."
+          className="py-10"
+        />
+      ) : (
+        <>
+          <div className="divide-y">
+            {shown.map((article) => (
+              <NewsRow key={article.url} article={article} onSelect={onSelect} />
+            ))}
+          </div>
+          {news.length > NEWS_PREVIEW && (
+            <Button variant="ghost" size="xs" className="mt-1 text-muted-foreground" onClick={() => setShowAll((v) => !v)}>
+              {showAll ? "Show fewer" : `Show all ${news.length}`}
+            </Button>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 
@@ -234,14 +345,22 @@ function OverviewSkeleton() {
   return (
     <div className="flex flex-col">
       <div className="flex h-14 items-center border-b px-6"><Skeleton className="h-5 w-24" /></div>
-      <div className="space-y-6 p-6">
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}
-        </div>
-        <Skeleton className="h-20 rounded-xl" />
-        <div className="grid gap-6 md:grid-cols-2">
-          <Skeleton className="h-48 rounded-xl" />
-          <Skeleton className="h-48 rounded-xl" />
+      <div className="@container p-6">
+        <div className="grid gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem] @6xl:grid-cols-[minmax(0,1fr)_22rem]">
+          <div className="space-y-6">
+            <div className="@container">
+              <div className="grid grid-cols-2 gap-3 @2xl:grid-cols-4">
+                {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}
+              </div>
+            </div>
+            <Skeleton className="h-64 rounded-xl" />
+            <Skeleton className="h-48 rounded-xl" />
+          </div>
+          <div className="space-y-6">
+            <Skeleton className="h-36 rounded-xl" />
+            <Skeleton className="h-48 rounded-xl" />
+            <Skeleton className="h-48 rounded-xl" />
+          </div>
         </div>
       </div>
     </div>

@@ -49,6 +49,7 @@ export function SecurityConversionsCard({ securityId }: { securityId: string }) 
                 variant="ghost"
                 size="icon-sm"
                 aria-label={`Remove conversion ${label(c.from_security)} to ${label(c.to_security)}`}
+                tooltip="Remove conversion"
                 disabled={remove.isPending}
                 onClick={async () => {
                   const ok = await confirm({

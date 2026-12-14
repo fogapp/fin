@@ -61,6 +61,9 @@ class Account < ApplicationRecord
   has_many :position_snapshots, dependent: :restrict_with_error
   has_many :cash_transactions, dependent: :nullify
   has_many :plaid_accounts, dependent: :nullify
+  # Removing an account drops it from its groups; the groups stay.
+  has_many :account_group_memberships, dependent: :delete_all
+  has_many :account_groups, through: :account_group_memberships
 
   before_validation :generate_external_account_number
 
@@ -91,7 +94,8 @@ class Account < ApplicationRecord
       amount:           delta,
       transaction_type: CashTransaction::TransactionType::ManualAdjustment.serialize,
       account:          self,
-      source_row_hash:  "manual_adjustment_#{id}_#{Time.current.to_f}"
+      source_row_hash:  "manual_adjustment_#{id}_#{Time.current.to_f}",
+      origin:           LedgerOrigin::SYSTEM
     )
   end
 

@@ -14,6 +14,27 @@ RSpec.describe "Admin — Imports & Plaid", type: :request do
       parameter name: :file,       in: :formData, type: :file,    required: true,  description: "CSV file to import"
       parameter name: :account_id, in: :formData, type: :string, format: :uuid, required: false, description: "Pre-assign transactions to this account"
       parameter name: :broker_id,  in: :formData, type: :string, format: :uuid, required: false, description: "Associate the import with this broker"
+      parameter name: :preset,     in: :formData, type: :string, required: false,
+                description: "Read the file as this broker's export (schwab, fidelity, vanguard, interactive_brokers, " \
+                             "robinhood); omitted or \"auto\" detects"
+
+      response "201", "broker export imported through its preset" do
+        schema "$ref" => "#/components/schemas/Import"
+        let(:account_id) { create(:account).id }
+        let(:preset) { "robinhood" }
+        let(:file) do
+          Rack::Test::UploadedFile.new(
+            StringIO.new(%("Activity Date","Process Date","Settle Date","Instrument","Description","Trans Code","Quantity","Price","Amount"\n) +
+                         %("2/5/2026","2/5/2026","2/6/2026","AMZN","Amazon","Buy","1","$201.91","($201.91)"\n)),
+            "text/csv",
+            original_filename: "robinhood.csv"
+          )
+        end
+        run_test! do |response|
+          expect(response.parsed_body).to include("status" => "completed", "kind" => "transactions",
+                                                  "preset" => "robinhood", "imported_count" => 1)
+        end
+      end
 
       response "201", "import created and run" do
         schema "$ref" => "#/components/schemas/Import"
@@ -49,6 +70,28 @@ RSpec.describe "Admin — Imports & Plaid", type: :request do
       produces "application/json"
       parameter name: :file,       in: :formData, type: :file,   required: true,  description: "CSV file to check"
       parameter name: :account_id, in: :formData, type: :string, format: :uuid, required: false, description: "The account it would import into"
+      parameter name: :preset,     in: :formData, type: :string, required: false,
+                description: "Read the file as this broker's export; omitted or \"auto\" detects"
+
+      response "200", "broker export checked through its preset" do
+        schema "$ref" => "#/components/schemas/ImportPreview"
+        let(:account_id) { create(:account).id }
+        let(:file) do
+          Rack::Test::UploadedFile.new(
+            StringIO.new(%("Transactions  for account XXXX-4321 as of 03/31/2026 06:12:44 PM ET"\n) +
+                         %("Date","Action","Symbol","Description","Quantity","Price","Fees & Comm","Amount",\n) +
+                         %("03/28/2026","Sell","VTI","VANGUARD TOTAL STOCK MARKET ETF","4","$290.10","$0.02","$1,160.38",\n)),
+            "text/csv",
+            original_filename: "schwab.csv"
+          )
+        end
+        run_test! do |response|
+          body = response.parsed_body
+          expect(body).to include("format" => "transactions", "preset" => "schwab", "ready" => true,
+                                  "detected_presets" => [ "schwab" ])
+          expect(InvestmentTransaction.count).to eq(0)
+        end
+      end
 
       response "200", "file checked" do
         schema "$ref" => "#/components/schemas/ImportPreview"

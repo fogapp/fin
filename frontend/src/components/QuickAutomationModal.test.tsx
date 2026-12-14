@@ -246,14 +246,13 @@ describe("QuickAutomationModal: saving", () => {
     expect(apiMock.post).toHaveBeenCalledWith("/workflows/wf1/apply_to_existing", {});
 
     // No success screen: a toast confirms and the modal closes itself
-    expect(await screen.findByRole("status")).toHaveTextContent(
-      `Automation "${CREATED_WORKFLOW.name}" created — applying to existing transactions`
-    );
+    const created = `Automation "${CREATED_WORKFLOW.name}" created — applying to existing transactions`;
+    expect(await screen.findByText(created)).toBeInTheDocument();
     expect(onClose).toHaveBeenCalled();
 
     // The toast's action still reaches the new workflow
     await userEvent.click(screen.getByRole("button", { name: "View" }));
-    await waitFor(() => expect(screen.queryByRole("status")).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(created)).not.toBeInTheDocument());
     expect(screen.getByTestId("probe-state")).toBeInTheDocument();
   });
 
@@ -267,8 +266,8 @@ describe("QuickAutomationModal: saving", () => {
     await waitFor(() => {
       expect(apiMock.post).toHaveBeenCalledWith("/workflows", EXPECTED_PAYLOAD);
     });
-    expect(await screen.findByRole("status")).toHaveTextContent(`Automation "${CREATED_WORKFLOW.name}" created`);
-    expect(screen.getByRole("status")).not.toHaveTextContent("applying to existing");
+    expect(await screen.findByText(`Automation "${CREATED_WORKFLOW.name}" created`)).toBeInTheDocument();
+    expect(screen.queryByText(/applying to existing/)).not.toBeInTheDocument();
     expect(workflowPosts()).toHaveLength(1);
     expect(apiMock.post).not.toHaveBeenCalledWith("/workflows/wf1/apply_to_existing", {});
   });

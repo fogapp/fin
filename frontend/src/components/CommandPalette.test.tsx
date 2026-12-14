@@ -66,7 +66,7 @@ describe("CommandPalette", () => {
     apiMock.get.mockResolvedValue(RESULTS as never);
     renderPalette();
 
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "whole");
+    await userEvent.type(screen.getByRole("combobox", { name: "Search" }), "whole");
 
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith("/search?q=whole", expect.anything());
@@ -84,7 +84,7 @@ describe("CommandPalette", () => {
 
   it("shows a no-results message once the fetch settles empty", async () => {
     renderPalette();
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "zzz");
+    await userEvent.type(screen.getByRole("combobox", { name: "Search" }), "zzz");
     expect(await screen.findByText(/No results for/)).toBeInTheDocument();
   });
 
@@ -92,7 +92,7 @@ describe("CommandPalette", () => {
     apiMock.get.mockResolvedValue(RESULTS as never);
     const { onOpenChange } = renderPalette();
 
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "whole");
+    await userEvent.type(screen.getByRole("combobox", { name: "Search" }), "whole");
     await userEvent.click(await screen.findByText("Whole Foods"));
 
     expect(screen.getByTestId("location")).toHaveTextContent("/merchants#id=m1");
@@ -103,7 +103,7 @@ describe("CommandPalette", () => {
     apiMock.get.mockResolvedValue(RESULTS as never);
     renderPalette();
 
-    const input = screen.getByRole("textbox", { name: "Search" });
+    const input = screen.getByRole("combobox", { name: "Search" });
     await userEvent.type(input, "whole");
     await screen.findByText("Whole Foods");
 
@@ -114,11 +114,33 @@ describe("CommandPalette", () => {
     expect(screen.getByTestId("location")).toHaveTextContent("/merchants#id=m2");
   });
 
+  it("highlights the first row and runs it on Enter", async () => {
+    apiMock.get.mockResolvedValue(RESULTS as never);
+    const { onOpenChange } = renderPalette();
+
+    await userEvent.type(screen.getByRole("combobox", { name: "Search" }), "whole");
+    await screen.findByText("Whole Foods");
+
+    await waitFor(() => {
+      expect(screen.getByRole("option", { name: /^Whole Foods/ })).toHaveAttribute("aria-selected", "true");
+    });
+    await userEvent.keyboard("{Enter}");
+
+    expect(screen.getByTestId("location")).toHaveTextContent("/merchants#id=m1");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("closes on Escape", async () => {
+    const { onOpenChange } = renderPalette();
+    await userEvent.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it("navigates a transaction result to its detail route", async () => {
     apiMock.get.mockResolvedValue(RESULTS as never);
     renderPalette();
 
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "whole");
+    await userEvent.type(screen.getByRole("combobox", { name: "Search" }), "whole");
     await userEvent.click(await screen.findByText("WHOLEFDS MKT"));
 
     expect(screen.getByTestId("location")).toHaveTextContent("/transactions/t1");
@@ -140,12 +162,12 @@ describe("CommandPalette", () => {
     // Router/QueryClient context on the second call.
     const { rerender } = render(tree(true));
 
-    await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "whole");
-    expect(screen.getByRole("textbox", { name: "Search" })).toHaveValue("whole");
+    await userEvent.type(screen.getByRole("combobox", { name: "Search" }), "whole");
+    expect(screen.getByRole("combobox", { name: "Search" })).toHaveValue("whole");
 
     rerender(tree(false));
     rerender(tree(true));
 
-    expect(screen.getByRole("textbox", { name: "Search" })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: "Search" })).toHaveValue("");
   });
 });

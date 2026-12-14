@@ -256,7 +256,7 @@ describe("Transaction page: editing details", () => {
     const txnPatches = () => apiMock.patch.mock.calls.filter(([path]) => String(path).startsWith("/cash_transactions/"));
     expect(txnPatches()).toHaveLength(0);
 
-    fireEvent.mouseDown(await screen.findByText("Peets Coffee"));
+    fireEvent.click(await screen.findByText("Peets Coffee"));
     await waitFor(() => expect(apiMock.patch).toHaveBeenCalledWith("/cash_transactions/tx-2", { merchant_id: "m2" }));
     await waitFor(() => expect(screen.queryByPlaceholderText("Search or create merchant…")).not.toBeInTheDocument());
   });
@@ -273,13 +273,13 @@ describe("Transaction page: editing details", () => {
     await open();
 
     fireEvent.click(screen.getByRole("button", { name: "Edit category" }));
-    const combobox = await screen.findByRole("textbox", { name: "Category" });
+    const combobox = await screen.findByRole("combobox", { name: "Category" });
     await waitFor(() => expect(combobox).toHaveValue("Coffee"));
     fireEvent.focus(combobox);
     fireEvent.change(combobox, { target: { value: "Din" } });
     expect(apiMock.patch.mock.calls.filter(([p]) => String(p).startsWith("/cash_transactions/"))).toHaveLength(0);
 
-    fireEvent.mouseDown(await screen.findByText("Dining"));
+    fireEvent.click(await screen.findByText("Dining"));
     await waitFor(() => expect(apiMock.patch).toHaveBeenCalledWith("/cash_transactions/tx-2", { category_id: "c2" }));
   });
 

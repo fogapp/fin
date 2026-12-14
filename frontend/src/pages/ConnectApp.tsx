@@ -9,10 +9,12 @@ import { api } from "@/api/client";
 import { queries } from "@/api/queries";
 import type { FogConnection, FogConnectionAnswer } from "@/api/types";
 import { formatDateTime } from "@/lib/utils";
+import { loginPath } from "@/fog-ui/fog/return-to";
 
 /** /connect/<ticket> — fog sent a household admin here to say whether
  *  another app on the box may read Fin (fog-integration/1 consent).
- *  Approving mints a read-only API token in their name for that app;
+ *  Approving mints an API token in their name for that app — read-only, or
+ *  for the filing offer one that may also attach links to transactions;
  *  either answer takes the browser back to fog. */
 export function ConnectApp() {
   const { ticket = "" } = useParams();
@@ -52,10 +54,15 @@ export function ConnectApp() {
     );
   }
 
+  // The filing offer's token is not read-only, and the page must not say it is.
+  const filing = data.offer.scope === "filing";
+
   return (
     <ConnectCard>
       <div className="space-y-1 text-center">
-        <h1 className="text-xl font-semibold tracking-tight">Let {data.consumer} read Fin?</h1>
+        <h1 className="text-xl font-semibold tracking-tight">
+          {filing ? `Let ${data.consumer} read Fin and link transactions?` : `Let ${data.consumer} read Fin?`}
+        </h1>
         <p className="text-sm text-muted-foreground">
           fog is asking for <span className="font-medium text-foreground">{data.consumer}</span> to have{" "}
           <span className="font-medium text-foreground">{data.offer.title}</span>.
@@ -67,7 +74,10 @@ export function ConnectApp() {
       {data.state === "pending" ? (
         <div className="space-y-3">
           <p className="text-center text-caption text-muted-foreground">
-            A read-only token in your name, listed with your API tokens. This request expires {formatDateTime(data.expires_at)}.
+            {filing
+              ? "A token in your name that can read Fin and attach links to transactions, listed with your API tokens."
+              : "A read-only token in your name, listed with your API tokens."}{" "}
+            This request expires {formatDateTime(data.expires_at)}.
           </p>
           {answerError && (
             <p role="alert" className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{answerError}</p>
@@ -104,7 +114,7 @@ function settled(data: FogConnection): string {
 /** The same address without a session: sign in first, then come back. */
 export function ConnectAppSignin() {
   const { ticket = "" } = useParams();
-  return <Navigate to={{ pathname: "/login", hash: `return_to=${encodeURIComponent(`/connect/${ticket}`)}` }} replace />;
+  return <Navigate to={loginPath(`/connect/${ticket}`)} replace />;
 }
 
 function ConnectCard({ children }: { children: React.ReactNode }) {

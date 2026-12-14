@@ -22,12 +22,12 @@ import {
 } from "lightweight-charts";
 import { BarChart3, LineChart as LineChartIcon, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tabs } from "@/components/ui/tabs";
+import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuCheckboxItem, DropdownMenuLabel, DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu";
+} from "@/fog-ui/ui/dropdown-menu";
 import { useChartTheme } from "@/components/charts";
 import { useLwcTheme } from "./lwcTheme";
 import { sma, ema, rsi, macd, bollinger, type TimeValue } from "./indicators";
@@ -405,7 +405,7 @@ export function AdvancedPriceChart({
       <div className="mb-2 flex flex-wrap items-center gap-2">
         {!compareMode && (
           <>
-            <Tabs<ChartType>
+            <Segmented<ChartType>
               size="sm"
               value={chartType}
               onChange={(v) => updatePrefs({ chartType: v })}
@@ -422,12 +422,13 @@ export function AdvancedPriceChart({
                   {prefs.indicators.length > 0 && <span className="tabular-nums">({prefs.indicators.length})</span>}
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="start">
-                <DropdownMenuLabel>Overlays</DropdownMenuLabel>
+              <DropdownMenuContent align="start" className="min-w-44">
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Overlays</DropdownMenuLabel>
                 {INDICATORS.filter((i) => !i.pane).map((ind) => (
                   <DropdownMenuCheckboxItem
                     key={ind.key}
                     checked={prefs.indicators.includes(ind.key)}
+                    onSelect={(e) => e.preventDefault()}
                     onCheckedChange={(checked) => updatePrefs({
                       indicators: checked
                         ? [...prefs.indicators, ind.key]
@@ -438,11 +439,12 @@ export function AdvancedPriceChart({
                   </DropdownMenuCheckboxItem>
                 ))}
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel>Oscillators</DropdownMenuLabel>
+                <DropdownMenuLabel className="text-xs text-muted-foreground">Oscillators</DropdownMenuLabel>
                 {INDICATORS.filter((i) => i.pane).map((ind) => (
                   <DropdownMenuCheckboxItem
                     key={ind.key}
                     checked={prefs.indicators.includes(ind.key)}
+                    onSelect={(e) => e.preventDefault()}
                     onCheckedChange={(checked) => updatePrefs({
                       indicators: checked
                         ? [...prefs.indicators, ind.key]
@@ -475,7 +477,7 @@ export function AdvancedPriceChart({
         )}
         <div className="ml-auto flex items-center gap-2">
           {toolbarExtra}
-          <Tabs<CandleRange>
+          <Segmented<CandleRange>
             size="sm"
             value={range}
             onChange={onRangeChange}

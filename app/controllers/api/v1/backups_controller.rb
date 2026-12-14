@@ -25,6 +25,7 @@ module Api
       # GET /api/v1/backups
       def index
         FogBackup::Staging.sweep_stale!
+        FogBackup::Staging.sweep_encrypted_copies!
         render json: FogBackup::Serializer.overview_json(host: request.host)
       end
 
@@ -51,15 +52,35 @@ module Api
 
       # POST /api/v1/backups/:id/download — a ticketed URL for the artifact,
       # good for a few minutes.
+      #
+      # With a `passphrase` in the body the URL serves a passphrase-encrypted
+      # copy instead (FogBackup::Envelope). The passphrase never goes near a
+      # URL: it arrives here in a POST body (filtered from the logs), the
+      # copy is encrypted under it before this responds, and then it is
+      # dropped — it is not stored, queued or put in the ticket. The ticket
+      # names the copy by a random id, so all it carries is a reference to
+      # a file that is already ciphertext. The copy is swept after
+      # FogBackup::Staging::ENCRYPTED_COPY_TTL.
       def download
         return render_not_found unless downloadable?(job_id)
 
-        ticket = ticket_verifier.generate({ "job" => job_id }, expires_in: DOWNLOAD_TICKET_TTL)
+        payload = { "job" => job_id }
+        passphrase = params[:passphrase].to_s
+        if passphrase.present?
+          if passphrase.length < FogBackup::Envelope::MIN_PASSPHRASE_LENGTH
+            return render json: { error: "Use a passphrase of at least #{FogBackup::Envelope::MIN_PASSPHRASE_LENGTH} characters." },
+                          status: :unprocessable_content
+          end
+          payload["copy"] = encrypted_copy(passphrase)
+        end
+
+        ticket = ticket_verifier.generate(payload, expires_in: DOWNLOAD_TICKET_TTL)
         Activity.record(source: "backup", event: "backup.downloaded",
-                        summary: "#{Current.user.email} downloaded a backup artifact")
+                        summary: "#{Current.user.email} downloaded a #{payload["copy"] ? "passphrase-encrypted " : ""}backup artifact")
         render json: {
           url:        "/api/v1/backups/#{job_id}/artifact?ticket=#{CGI.escape(ticket)}",
-          expires_at: DOWNLOAD_TICKET_TTL.from_now
+          expires_at: DOWNLOAD_TICKET_TTL.from_now,
+          encrypted:  payload.key?("copy")
         }
       end
 
@@ -69,8 +90,16 @@ module Api
         return render_unauthorized("Download link expired — start the download again") if payload.nil?
         return render_not_found unless payload["job"] == job_id && downloadable?(job_id)
 
-        send_file FogBackup::Staging.artifact_path(job_id).to_s,
-                  type: "application/x-tar", filename: FogBackup::Serializer.artifact_filename(job_id)
+        filename = FogBackup::Serializer.artifact_filename(job_id)
+        copy_id = payload["copy"].to_s.gsub(/[^0-9a-f]/, "")
+        if copy_id.present?
+          copy = FogBackup::Staging.encrypted_copy_path(job_id, copy_id)
+          return render_not_found unless copy.exist?
+
+          return send_file copy.to_s, type: "application/octet-stream", filename: "#{filename}.enc"
+        end
+
+        send_file FogBackup::Staging.artifact_path(job_id).to_s, type: "application/x-tar", filename: filename
       end
 
       # DELETE /api/v1/backups/:id
@@ -82,6 +111,7 @@ module Api
         end
 
         FileUtils.rm_rf(FogBackup::Staging.job_dir(job_id))
+        FogBackup::Staging.sweep_encrypted_copies!(job_id: job_id, all: true)
         head :no_content
       end
 
@@ -118,6 +148,22 @@ module Api
       def downloadable?(id)
         state = manual_job(id)
         !state.nil? && state["status"] == "completed" && FogBackup::Staging.artifact_path(id).exist?
+      end
+
+      # Encrypts the artifact into a fresh copy and answers its id. Each
+      # download gets its own (its own salt, so its own key); earlier copies
+      # are left for the sweep rather than pulled from under a download
+      # that may still be reading one.
+      def encrypted_copy(passphrase)
+        FogBackup::Staging.sweep_encrypted_copies!
+        FogBackup::Staging.encrypted_root.mkpath
+        copy_id = SecureRandom.hex(16)
+        FogBackup::Envelope.encrypt_file(
+          source: FogBackup::Staging.artifact_path(job_id),
+          target: FogBackup::Staging.encrypted_copy_path(job_id, copy_id),
+          passphrase: passphrase
+        )
+        copy_id
       end
 
       def ticket_verifier

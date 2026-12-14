@@ -4,48 +4,6 @@ RSpec.describe "Api::V1::NetWorth", type: :request do
   let(:token)        { create(:api_token) }
   let(:auth_headers) { { "Authorization" => "Bearer #{token.raw_token}" } }
 
-  describe "GET /api/v1/net_worth/projection" do
-    it "returns 401 without authentication" do
-      get "/api/v1/net_worth/projection"
-      expect(response).to have_http_status(:unauthorized)
-    end
-
-    it "compounds the latest net worth with growth and monthly contributions" do
-      create(:metric_point, metric_key: "net_worth", date: Date.current - 1, value: 100_000)
-
-      get "/api/v1/net_worth/projection",
-          params: { years: 1, growth: 12, monthly: 1000 }, headers: auth_headers
-
-      expect(response).to have_http_status(:ok)
-      body = response.parsed_body
-      expect(body["starting"]).to eq(100_000.0)
-      expect(body["monthly_contribution"]).to eq(1000.0)
-      expect(body["annual_growth_percent"]).to eq(12.0)
-      expect(body["series"].length).to eq(12)
-      # First month: 100k * 1.01 + 1000
-      expect(body["series"].first["value"]).to eq(102_000.0)
-      expect(body["series"].last["value"]).to be > body["series"].first["value"]
-    end
-
-    it "defaults the contribution to trailing average net savings" do
-      account = create(:account)
-      last_month = Date.current.prev_month.beginning_of_month
-      create(:cash_transaction, :bank, :credit, account: account, amount: 6000, transaction_date: last_month + 2)
-      create(:cash_transaction, :credit_card, :sale, account: account, amount: -2400, transaction_date: last_month + 3)
-
-      get "/api/v1/net_worth/projection", headers: auth_headers
-
-      # (6000 - 2400) / 12 closed months
-      expect(response.parsed_body["monthly_contribution"]).to eq(300.0)
-      expect(response.parsed_body["years"]).to eq(10)
-    end
-
-    it "clamps years into 1..40" do
-      get "/api/v1/net_worth/projection", params: { years: 99 }, headers: auth_headers
-      expect(response.parsed_body["years"]).to eq(40)
-    end
-  end
-
   describe "GET /api/v1/net_worth" do
     it "returns 401 without authentication" do
       get "/api/v1/net_worth"

@@ -10,15 +10,20 @@
 # on their money. So the operator's click in fog is not enough. The mint
 # call answers a page on Fin's own console, /connect/<ticket>, and the
 # request waits there, pending, until an admin of the household approves or
-# declines it; approval mints a read-only API token in their name, named for
-# the app ("fog: newtab"), and holds its plaintext encrypted until fog
-# claims it, once. Nobody answers within TTL and it has expired.
+# declines it; approval mints an API token in their name, named for the app
+# ("fog: newtab") and carrying its name (ApiToken#app), and holds its
+# plaintext encrypted until fog claims it, once. Nobody answers within TTL
+# and it has expired.
 #
-# One offer, `finance`: the app reads what Fin holds — accounts,
-# transactions, budget, cashflow, net worth — and changes nothing, since
-# the token's scope is read (ApiTokenAuthentication). Fog authenticates
-# with FOG_API_TOKEN (FogContractAuth); the integration's id is the row's,
-# which fog keeps opaque and names again to claim, report on, or revoke.
+# Two offers, told apart by the scope of the token each mints
+# (ApiTokenAuthentication enforces both). `finance`: the app reads what Fin
+# holds — accounts, transactions, budget, cashflow, net worth — and changes
+# nothing; the scope is read. `filing`: the same reading, plus attaching
+# links to transactions and removing the links it attached
+# (TransactionLinks), for an app that files a payment's paperwork; the
+# scope is filing. Fog authenticates with FOG_API_TOKEN (FogContractAuth);
+# the integration's id is the row's, which fog keeps opaque and names again
+# to claim, report on, or revoke.
 module FogIntegrations
   extend T::Sig
 
@@ -39,15 +44,26 @@ module FogIntegrations
     const :blurb, String
     # The secret the claim answers, as the offer in fog.yaml names it.
     const :secret, String
+    # What the minted token may do.
+    const :scope, ApiToken::Scope
+    # The same, as the activity timeline says it: "let newtab <grant>".
+    const :grant, String
   end
 
   FINANCE = Offer.new(
       id: "finance", title: "Finances",
       blurb: "This app can read the household's accounts, transactions, budget, cashflow and net worth " \
              "in Fin, as the person who approves it, and change nothing.",
-      secret: "FIN_API_TOKEN"
+      secret: "FIN_API_TOKEN", scope: ApiToken::Scope::Read, grant: "read Fin"
     ).freeze
-  OFFERS = T.let({ FINANCE.id => FINANCE }.freeze, T::Hash[String, Offer])
+  FILING = Offer.new(
+      id: "filing", title: "Filing",
+      blurb: "This app can read the household's accounts, transactions, budget, cashflow and net worth in Fin, " \
+             "as the person who approves it, and attach links to transactions — the receipt or record a " \
+             "payment belongs to. It cannot change anything else.",
+      secret: "FIN_FILING_TOKEN", scope: ApiToken::Scope::Filing, grant: "read Fin and attach links to transactions"
+    ).freeze
+  OFFERS = T.let({ FINANCE.id => FINANCE, FILING.id => FILING }.freeze, T::Hash[String, Offer])
 
   # A fog app name (fog's apps.nameRe).
   CONSUMER_FORMAT = /\A[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?\z/
@@ -107,20 +123,22 @@ module FogIntegrations
     T.must(OFFERS[integration.offer])
   end
 
-  # A household admin says yes: the token is theirs, read-only, named for
-  # the app; its plaintext waits, encrypted, for fog's claim.
+  # A household admin says yes: the token is theirs, with the offer's scope,
+  # named for the app; its plaintext waits, encrypted, for fog's claim.
   sig { params(ticket: String, by: User).returns(FogIntegration) }
   def self.approve!(ticket, by:)
     integration = by_ticket(ticket)
+    offer = offer_of(integration)
     integration.with_lock do
       refuse_unless_open!(integration)
       token = ApiToken.create!(user: by, household: integration.household, name: "fog: #{integration.consumer}",
-        scope: ApiToken::Scope::Read)
+        scope: offer.scope, app: integration.consumer)
       integration.update!(state: FogIntegration::State::Approved, api_token: token, approved_by: by,
         secret: token.raw_token)
     end
     Activity.record(source: "fog", event: "integration.approved", household_id: integration.household_id,
-      summary: "#{by.name.presence || by.email} let #{integration.consumer} read Fin: a read-only API token in their name")
+      summary: "#{by.name.presence || by.email} let #{integration.consumer} #{offer.grant}: " \
+               "a #{offer.scope.serialize} API token in their name")
     integration
   end
 
@@ -192,7 +210,7 @@ module FogIntegrations
     return if token.nil?
 
     Activity.record(source: "fog", event: "integration.revoked", household_id: integration.household_id,
-      summary: "fog disconnected #{integration.consumer} from Fin: its read-only API token is revoked")
+      summary: "fog disconnected #{integration.consumer} from Fin: its #{token.scope.serialize} API token is revoked")
   end
 
   sig { params(integration: FogIntegration).void }

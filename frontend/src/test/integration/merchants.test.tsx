@@ -177,7 +177,7 @@ describe("Merchants: create", () => {
     renderApp({ initialPath: "/merchants", initialToken: "tok" });
     await screen.findByText("Starbucks");
 
-    fireEvent.click(screen.getByTitle("New merchant"));
+    fireEvent.click(screen.getByRole("button", { name: "New merchant" }));
     fireEvent.change(screen.getByPlaceholderText("Merchant name"), { target: { value: "Costco" } });
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
@@ -191,7 +191,7 @@ describe("Merchants: create", () => {
     renderApp({ initialPath: "/merchants", initialToken: "tok" });
     await screen.findByText("Starbucks");
 
-    fireEvent.click(screen.getByTitle("New merchant"));
+    fireEvent.click(screen.getByRole("button", { name: "New merchant" }));
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
 
     expect(await screen.findByText("Name is required")).toBeInTheDocument();

@@ -45,6 +45,21 @@ class Security < ApplicationRecord
     where(id: SecurityWatch.unscoped.select(:security_id))
   }
 
+  # Securities carry no household_id, so "this household's" are the ones it
+  # holds (ledger or snapshots), watches, or benchmarks against. EXISTS
+  # subqueries keep HouseholdScoped's default_scope on each side, so this
+  # follows Current.household.
+  scope :tracked_by_household, -> {
+    traded   = InvestmentTransaction.where("investment_transactions.security_id = securities.id")
+    snapshot = PositionSnapshot.where("position_snapshots.security_id = securities.id")
+    watched  = SecurityWatch.where("security_watches.security_id = securities.id")
+
+    where(traded.arel.exists)
+      .or(where(snapshot.arel.exists))
+      .or(where(watched.arel.exists))
+      .or(where(ticker: MarketData::BENCHMARK_TICKERS))
+  }
+
   sig { params(household: T.nilable(Household)).returns(T::Boolean) }
   def watched_by?(household)
     return false if household.nil?

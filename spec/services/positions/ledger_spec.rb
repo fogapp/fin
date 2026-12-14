@@ -61,3 +61,55 @@ RSpec.describe Positions::Ledger do
     expect(by_pair[[ other_account.id, security.id ]].quantity).to eq(-3)
   end
 end
+
+RSpec.describe Positions::Ledger, "relieving a disposal's cost" do
+  let(:account)  { create(:account) }
+  let(:security) { create(:security) }
+  let(:purchase) { create(:transaction_type, :purchase) }
+  let(:sale)     { create(:transaction_type, :sale) }
+
+  def totals = Positions::Ledger.totals(account_id: account.id, security_id: security.id)
+
+  # Plaid and Coinbase sales carry only their proceeds.
+  it "relieves average cost, not proceeds, when the sale reports no cost" do
+    create(:investment_transaction, account: account, security: security, transaction_type: purchase,
+           quantity: 10, amount_usd: 1000, cost_usd: 1000, trade_date: Date.new(2026, 1, 5))
+    create(:investment_transaction, account: account, security: security, transaction_type: sale,
+           quantity: 5, amount_usd: 750, cost_usd: nil, trade_date: Date.new(2026, 3, 5))
+
+    expect(totals.quantity).to eq(5)
+    expect(totals.cost).to eq(500)
+  end
+
+  it "averages at the time of the sale, so later purchases keep their own cost" do
+    create(:investment_transaction, account: account, security: security, transaction_type: purchase,
+           quantity: 10, cost_usd: 1000, trade_date: Date.new(2026, 1, 5))
+    create(:investment_transaction, account: account, security: security, transaction_type: sale,
+           quantity: -10, amount_usd: 2000, trade_date: Date.new(2026, 2, 5))
+    create(:investment_transaction, account: account, security: security, transaction_type: purchase,
+           quantity: 4, cost_usd: 800, trade_date: Date.new(2026, 3, 5))
+
+    expect([ totals.quantity, totals.cost ]).to eq([ 4, 800 ])
+  end
+
+  # Shares sold before the ledger began (or sold short) leave it below zero;
+  # the buy that brings it back carries basis only for what's then held.
+  it "gives basis only to the shares a purchase leaves held after earlier unmatched sales" do
+    create(:investment_transaction, account: account, security: security, transaction_type: sale,
+           quantity: -10, amount_usd: 1200, trade_date: Date.new(2026, 1, 5))
+    create(:investment_transaction, account: account, security: security, transaction_type: purchase,
+           quantity: 15, cost_usd: 1500, trade_date: Date.new(2026, 2, 5))
+
+    expect([ totals.quantity, totals.cost ]).to eq([ 5, 500 ])
+  end
+
+  it "averages in current share units across a split" do
+    create(:investment_transaction, account: account, security: security, transaction_type: purchase,
+           quantity: 10, cost_usd: 1000, trade_date: Date.new(2026, 1, 5))
+    CorporateAction.create!(security: security, kind: "split", ratio: 4, ex_date: Date.new(2026, 2, 1), source: "tiingo")
+    create(:investment_transaction, account: account, security: security, transaction_type: sale,
+           quantity: -20, amount_usd: 900, trade_date: Date.new(2026, 3, 5))
+
+    expect([ totals.quantity, totals.cost ]).to eq([ 20, 500 ])
+  end
+end

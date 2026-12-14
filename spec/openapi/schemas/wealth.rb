@@ -550,6 +550,13 @@ OpenapiSchemas.register({
     maxItems: 2,
     description: "[ISO date, value]"
   },
+  DashboardPortfolioChart: {
+    type: :object,
+    properties: {
+      series: { type: :object, additionalProperties: { type: :number } }
+    },
+    required: %w[series]
+  },
   DashboardData: {
     type: :object,
     properties: {
@@ -571,11 +578,10 @@ OpenapiSchemas.register({
       compact_stats: { "$ref" => "#/components/schemas/CompactStats" },
       income_series: { type: :object, additionalProperties: { type: :number } },
       monthly_spend: { type: :object, additionalProperties: { type: :number } },
-      portfolio_chart: { type: :object, additionalProperties: { type: :number } },
       recent_transactions: { type: :array, items: { "$ref" => "#/components/schemas/RecentTransaction" } },
       stats: { "$ref" => "#/components/schemas/DashboardStats" }
     },
-    required: %w[stats compact_stats portfolio_chart allocation income_series monthly_spend activity_chart recent_transactions]
+    required: %w[stats compact_stats allocation income_series monthly_spend activity_chart recent_transactions]
   },
   DashboardStats: {
     type: :object,
@@ -1025,6 +1031,63 @@ OpenapiSchemas.register({
     },
     required: %w[param published_at sentiment sentiment_score source summary ticker title url]
   },
+  MarketHealth: {
+    type: :object,
+    properties: {
+      instruments: {
+        type: :object,
+        properties: {
+          disabled: { type: :integer, description: "A provider repeatedly said it has no such instrument; no longer asked" },
+          due: { type: :integer, description: "Waiting for their next sync" },
+          failing: { type: :integer },
+          priced: { type: :integer, description: "Tracked instruments a provider can price" },
+          tracked: { type: :integer, description: "Held, watched or benchmark instruments" },
+          up_to_date: { type: :integer }
+        },
+        required: %w[tracked priced up_to_date due failing disabled]
+      },
+      last_synced_at: { type: :string, format: "date-time", nullable: true },
+      problems: { type: :array, items: { "$ref" => "#/components/schemas/MarketHealthProblem" } },
+      providers: { type: :array, items: { "$ref" => "#/components/schemas/MarketHealthProvider" } }
+    },
+    required: %w[instruments last_synced_at providers problems]
+  },
+  MarketHealthProblem: {
+    type: :object,
+    properties: {
+      consecutive_failures: { type: :integer },
+      disabled: { type: :boolean },
+      id: { type: :string },
+      instrument_class: { "$ref" => "#/components/schemas/InstrumentClass" },
+      last_attempt_at: { type: :string, format: "date-time", nullable: true },
+      last_error: { type: :string, nullable: true },
+      last_success_at: { type: :string, format: "date-time", nullable: true },
+      latest_price_date: { type: :string, nullable: true },
+      name: { type: :string },
+      param: { type: :string },
+      provider: { type: :string },
+      ticker: { type: :string, nullable: true }
+    },
+    required: %w[id param ticker name instrument_class provider disabled consecutive_failures last_error
+                 last_attempt_at last_success_at latest_price_date]
+  },
+  MarketHealthProvider: {
+    type: :object,
+    properties: {
+      blocked_until: { type: :string, format: "date-time", nullable: true, description: "Set while the provider is refusing requests (HTTP 429)" },
+      configured: { type: :boolean },
+      provider: { type: :string },
+      windows: {
+        type: :array,
+        items: {
+          type: :object,
+          properties: { limit: { type: :integer }, used: { type: :integer }, window: { type: :string, enum: %w[hour day] } },
+          required: %w[window used limit]
+        }
+      }
+    },
+    required: %w[provider configured windows blocked_until]
+  },
   MarketSummaryData: {
     type: :object,
     properties: {
@@ -1072,6 +1135,21 @@ OpenapiSchemas.register({
     },
     required: %w[id name broker account_type group value start_value change change_pct]
   },
+  NetWorthAccountGroupRow: {
+    type: :object,
+    description: "An account group's signed sum (liabilities negative) over its distinct in-scope accounts",
+    properties: {
+      account_ids: { type: :array, items: { type: :string } },
+      change: { type: :number },
+      change_pct: { type: :number, nullable: true },
+      id: { type: :string },
+      name: { type: :string },
+      partial: { type: :boolean, description: "Only some members had data at the window's start" },
+      start_value: { type: :number, nullable: true },
+      value: { type: :number }
+    },
+    required: %w[id name account_ids value start_value partial change change_pct]
+  },
   NetWorthChange: {
     type: :object,
     properties: { amount: { type: :number }, pct: { type: :number, nullable: true } },
@@ -1080,6 +1158,7 @@ OpenapiSchemas.register({
   NetWorthData: {
     type: :object,
     properties: {
+      account_groups: { type: :array, items: { "$ref" => "#/components/schemas/NetWorthAccountGroupRow" } },
       accounts: { type: :array, items: { "$ref" => "#/components/schemas/NetWorthAccountRow" } },
       equity: { type: :array, items: { "$ref" => "#/components/schemas/NetWorthEquityRow" } },
       from: { type: :string },
@@ -1098,7 +1177,7 @@ OpenapiSchemas.register({
       stats: { "$ref" => "#/components/schemas/NetWorthStats" },
       to: { type: :string }
     },
-    required: %w[range series stats monthly_deltas accounts loans properties equity]
+    required: %w[range series stats monthly_deltas accounts loans properties equity account_groups]
   },
   NetWorthEquityRow: {
     type: :object,
@@ -1132,24 +1211,6 @@ OpenapiSchemas.register({
       value: { type: :number }
     },
     required: %w[id name loan_type lender value start_value change change_pct]
-  },
-  NetWorthProjectionData: {
-    type: :object,
-    properties: {
-      annual_growth_percent: { type: :number },
-      monthly_contribution: { type: :number },
-      series: {
-        type: :array,
-        items: {
-          type: :object,
-          properties: { month: { type: :string }, value: { type: :number } },
-          required: %w[month value]
-        }
-      },
-      starting: { type: :number },
-      years: { type: :number }
-    },
-    required: %w[starting monthly_contribution annual_growth_percent years series]
   },
   NetWorthPropertyRow: {
     type: :object,
@@ -1245,9 +1306,58 @@ OpenapiSchemas.register({
       to: { type: :string },
       twr_annualized_pct: { type: :number, nullable: true },
       twr_pct: { type: :number, nullable: true },
-      xirr_pct: { type: :number, nullable: true }
+      xirr_pct: { type: :number, nullable: true },
+      risk: { "$ref" => "#/components/schemas/RiskMetrics" },
+      drawdown_series: {
+        type: :array,
+        description: "The underwater curve: each day's fall from the running peak of the flow-adjusted " \
+                     "wealth index, in percent (≤ 0). Empty when the window is too short.",
+        items: {
+          type: :object,
+          properties: { date: { type: :string }, pct: { type: :number } },
+          required: %w[date pct]
+        }
+      },
+      benchmarks: {
+        type: :array,
+        description: "The same figures for each ticker named in `benchmarks`, over the portfolio's window.",
+        items: { "$ref" => "#/components/schemas/BenchmarkPerformance" }
+      }
     },
-    required: %w[from to start_value end_value net_external_flows twr_pct twr_annualized_pct xirr_pct]
+    required: %w[from to start_value end_value net_external_flows twr_pct twr_annualized_pct xirr_pct
+                 risk drawdown_series benchmarks]
+  },
+  RiskMetrics: {
+    type: :object,
+    description: "Risk over the window, from flow-adjusted daily returns (contributions and withdrawals " \
+                 "are not gains or losses). Volatility needs 20 trading-day returns and drawdowns 5 daily " \
+                 "returns; below that each is null.",
+    properties: {
+      volatility_pct: { type: :number, nullable: true, description: "Annualized (√252) volatility of trading-day returns" },
+      max_drawdown: {
+        type: :object,
+        nullable: true,
+        properties: {
+          pct: { type: :number, description: "Deepest peak-to-trough fall, in percent (≤ 0)" },
+          peak_date: { type: :string, nullable: true },
+          trough_date: { type: :string, nullable: true },
+          recovery_date: { type: :string, nullable: true, description: "First day back at the peak; null while not recovered" }
+        },
+        required: %w[pct peak_date trough_date recovery_date]
+      },
+      current_drawdown_pct: { type: :number, nullable: true, description: "Last day's fall from the running peak (≤ 0)" }
+    },
+    required: %w[volatility_pct max_drawdown current_drawdown_pct]
+  },
+  BenchmarkPerformance: {
+    type: :object,
+    properties: {
+      symbol: { type: :string },
+      label: { type: :string },
+      twr_pct: { type: :number, nullable: true, description: "Price return over the window" },
+      risk: { "$ref" => "#/components/schemas/RiskMetrics" }
+    },
+    required: %w[symbol label twr_pct risk]
   },
   Position: {
     type: :object,
@@ -1599,6 +1709,92 @@ OpenapiSchemas.register({
       tag_id: { type: :string, nullable: true }
     },
     additionalProperties: {}
+  },
+  SecurityHolding: {
+    type: :object,
+    description: "A security with the household's holding of it over its whole life.",
+    properties: {
+      id: { type: :string },
+      ticker: { type: :string },
+      name: { type: :string },
+      cusip: { type: :string, nullable: true },
+      security_type: { type: :string, nullable: true },
+      instrument_class: { "$ref" => "#/components/schemas/InstrumentClass" },
+      display_name: { type: :string },
+      slug: { type: :string, nullable: true },
+      history: { "$ref" => "#/components/schemas/HoldingHistory" }
+    },
+    required: %w[id ticker name cusip security_type instrument_class display_name slug history]
+  },
+  HoldingHistory: {
+    type: :object,
+    description: "Value, money in and out, and income, from the day before the holding's first activity. " \
+                 "change_in_value = value − net_contributions; total_return = change_in_value + income.",
+    properties: {
+      security_id: { type: :string },
+      from: { type: :string, nullable: true, description: "The baseline day; null when the household never held it" },
+      to: { type: :string },
+      summary: {
+        type: :object,
+        nullable: true,
+        properties: {
+          value: { type: :number },
+          carried_in: { type: :number, description: "Value already held on the baseline day: shares the ledger never saw arrive" },
+          purchases: { type: :number },
+          sales: { type: :number },
+          transfers_in: { type: :number, description: "Shares moved in, at market value on the day" },
+          transfers_out: { type: :number },
+          other_flows: { type: :number, description: "Value moved by conversions and custodian corrections; signed" },
+          net_contributions: { type: :number },
+          change_in_value: { type: :number },
+          income: { type: :number, description: "Dividends, distributions and coupons paid" },
+          total_return: { type: :number },
+          twr_pct: { type: :number, nullable: true },
+          twr_annualized_pct: { type: :number, nullable: true },
+          xirr_pct: { type: :number, nullable: true, description: "Null under 90 days" }
+        },
+        required: %w[value carried_in purchases sales transfers_in transfers_out other_flows net_contributions
+                     change_in_value income total_return twr_pct twr_annualized_pct xirr_pct]
+      },
+      series: {
+        type: :array,
+        description: "Daily running totals, weekly beyond the trailing 400 days",
+        items: {
+          type: :object,
+          properties: {
+            date: { type: :string },
+            value: { type: :number },
+            net_contributions: { type: :number },
+            income: { type: :number, description: "Income received to date" }
+          },
+          required: %w[date value net_contributions income]
+        }
+      },
+      income_by_year: {
+        type: :array,
+        items: {
+          type: :object,
+          properties: { year: { type: :integer }, amount: { type: :number } },
+          required: %w[year amount]
+        }
+      },
+      by_account: {
+        type: :array,
+        items: {
+          type: :object,
+          properties: {
+            account_id: { type: :string },
+            account_name: { type: :string },
+            value: { type: :number },
+            net_contributions: { type: :number },
+            change_in_value: { type: :number },
+            income: { type: :number }
+          },
+          required: %w[account_id account_name value net_contributions change_in_value income]
+        }
+      }
+    },
+    required: %w[security_id from to summary series income_by_year by_account]
   },
   SecurityDetail: {
     type: :object,
@@ -2449,8 +2645,15 @@ OpenapiSchemas.register({
   },
   TickerSearchResults: {
     type: :object,
-    properties: { results: { type: :array, items: { "$ref" => "#/components/schemas/TickerSearchResult" } } },
-    required: %w[results]
+    properties: {
+      results: { type: :array, items: { "$ref" => "#/components/schemas/TickerSearchResult" } },
+      status: {
+        type: :string, enum: %w[ok unconfigured rate_limited error],
+        description: "Why results may be empty: ok (the providers answered), unconfigured (no search provider has a key), " \
+                     "rate_limited (out of allowance), error (a provider failed)"
+      }
+    },
+    required: %w[results status]
   },
   TickerSearchResult: {
     type: :object,

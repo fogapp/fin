@@ -9,6 +9,20 @@
 
 # Make sure RUBY_VERSION matches the Ruby version in .ruby-version
 ARG RUBY_VERSION=4.0.9
+
+# Build the frontend SPA in a stage of its own: it runs beside the Ruby
+# build instead of after it, and npm ci reruns only when the lockfile
+# changes, not on every code change.
+FROM docker.io/library/node:24-slim AS frontend_build
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+# The npm cache stays on fog's builder between builds (never in the image):
+# a changed lockfile downloads only what changed.
+RUN --mount=type=cache,target=/root/.npm npm ci
+COPY frontend ./
+# Outputs to ../public (vite.config.ts), i.e. /build/public.
+RUN npm run build
+
 FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
 
 # Rails app lives here
@@ -41,11 +55,9 @@ ENV RAILS_ENV="production" \
 # Throw-away build stage to reduce size of final image
 FROM base AS build
 
-# Install packages needed to build gems and Node.js for frontend
+# Install packages needed to build gems
 RUN apt-get update -qq && \
-    apt-get install --no-install-recommends -y build-essential git libpq-dev libyaml-dev pkg-config curl && \
-    curl -fsSL https://deb.nodesource.com/setup_24.x | bash - && \
-    apt-get install --no-install-recommends -y nodejs && \
+    apt-get install --no-install-recommends -y build-essential git libpq-dev libyaml-dev pkg-config && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives
 
 # Install application gems. COPY the vendor directory itself, not a glob:
@@ -55,7 +67,10 @@ RUN apt-get update -qq && \
 COPY vendor ./vendor
 COPY Gemfile Gemfile.lock ./
 
-RUN bundle install && \
+# Downloaded gems stay on fog's builder between builds (never in the image):
+# a changed Gemfile.lock downloads only the gems that changed.
+RUN --mount=type=cache,target=/var/cache/bundler,sharing=locked \
+    BUNDLE_USER_CACHE=/var/cache/bundler BUNDLE_GLOBAL_GEM_CACHE=true bundle install && \
     rm -rf ~/.bundle/ "${BUNDLE_PATH}"/ruby/*/cache "${BUNDLE_PATH}"/ruby/*/bundler/gems/*/.git && \
     # -j 1 disable parallel compilation to avoid a QEMU bug: https://github.com/rails/bootsnap/issues/495
     bundle exec bootsnap precompile -j 1 --gemfile
@@ -67,10 +82,8 @@ COPY . .
 # -j 1 disable parallel compilation to avoid a QEMU bug: https://github.com/rails/bootsnap/issues/495
 RUN bundle exec bootsnap precompile -j 1 app/ lib/
 
-# Build frontend SPA (outputs directly to ../public via vite.config.ts)
-WORKDIR /rails/frontend
-RUN npm ci && npm run build
-WORKDIR /rails
+# The built SPA, over Rails' own public/ (its error pages stay).
+COPY --from=frontend_build /build/public /rails/public
 
 # Final stage for app image
 FROM base

@@ -128,4 +128,51 @@ RSpec.describe Valuation::PerformanceMetrics do
       expect(metrics(values, flows).net_flows).to eq(30.0)
     end
   end
+
+  describe "#daily_returns" do
+    it "links to the same TWR, dated by the interval each return covers" do
+      values = {
+        Date.new(2026, 1, 1) => 100.0,
+        Date.new(2026, 1, 2) => 200.0,
+        Date.new(2026, 1, 3) => 220.0
+      }
+      flows = { Date.new(2026, 1, 2) => 100.0 }
+      returns = metrics(values, flows).daily_returns
+
+      expect(returns.map { |prev, date, _| [ prev, date ] })
+        .to eq([ [ Date.new(2026, 1, 1), Date.new(2026, 1, 2) ], [ Date.new(2026, 1, 2), Date.new(2026, 1, 3) ] ])
+      expect(returns.map(&:last)).to match([ be_within(1e-9).of(0.0), be_within(1e-9).of(0.1) ])
+    end
+  end
+
+  describe "#trading_day_returns" do
+    it "samples weekdays, folding weekend moves and flows into Monday" do
+      # Fri 100, Sat 105, a 50 deposit on Sun, Mon 160.5: the weekend's move
+      # and Monday's become one Fri→Mon return on a 150 base.
+      values = {
+        Date.new(2026, 1, 2) => 100.0,
+        Date.new(2026, 1, 3) => 105.0,
+        Date.new(2026, 1, 4) => 155.0,
+        Date.new(2026, 1, 5) => 160.5
+      }
+      flows = { Date.new(2026, 1, 4) => 50.0 }
+      returns = metrics(values, flows).trading_day_returns
+
+      expect(returns.size).to eq(1)
+      prev, date, r = returns.first
+      expect([ prev, date ]).to eq([ Date.new(2026, 1, 2), Date.new(2026, 1, 5) ])
+      expect(r).to be_within(1e-9).of((160.5 / 150.0) - 1.0)
+    end
+
+    it "drops weekdays without prices (no change, no flow)" do
+      values = {
+        Date.new(2026, 1, 5) => 100.0,
+        Date.new(2026, 1, 6) => 100.0, # holiday: carried forward
+        Date.new(2026, 1, 7) => 102.0
+      }
+      returns = metrics(values).trading_day_returns
+
+      expect(returns.map(&:last)).to match([ be_within(1e-9).of(0.02) ])
+    end
+  end
 end

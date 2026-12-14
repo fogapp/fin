@@ -10,8 +10,41 @@ import { SkeletonList } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/PageState";
 import { formatCurrency } from "@/lib/utils";
+import { DataTable, type Column } from "@/fog-ui/fog/data-table";
+import type { CoinbaseAccount } from "@/api/types";
 import { useTestConnection } from "./useTestConnection";
 import { TestResultBanner } from "./TestResultBanner";
+
+const COLUMNS: Column<CoinbaseAccount>[] = [
+  {
+    key: "account",
+    header: "Account",
+    className: "pl-0",
+    cell: (acct) => (
+      <>
+        <p className="font-medium">{acct.name}</p>
+        <p className="text-xs text-muted-foreground">{acct.currency}</p>
+      </>
+    ),
+  },
+  {
+    key: "balance",
+    header: "Balance",
+    numeric: true,
+    cellClassName: "text-muted-foreground",
+    cell: (acct) => parseFloat(acct.balance!).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 }),
+  },
+  {
+    key: "usd",
+    header: "USD Value",
+    numeric: true,
+    className: "pr-0",
+    cellClassName: "font-medium",
+    cell: (acct) => acct.balance_usd != null
+      ? formatCurrency(acct.balance_usd)
+      : <span className="text-muted-foreground">—</span>,
+  },
+];
 
 export function CoinbaseDetail({ onEditCredentials }: { onEditCredentials: () => void }) {
 
@@ -129,33 +162,7 @@ export function CoinbaseDetail({ onEditCredentials }: { onEditCredentials: () =>
         )}
         {funded.length > 0 && (
           <>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-xs text-muted-foreground">
-                  <th className="pb-2 text-left font-medium">Account</th>
-                  <th className="pb-2 text-right font-medium">Balance</th>
-                  <th className="pb-2 text-right font-medium">USD Value</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {funded.map((acct) => (
-                  <tr key={acct.id}>
-                    <td className="py-2.5">
-                      <p className="font-medium">{acct.name}</p>
-                      <p className="text-xs text-muted-foreground">{acct.currency}</p>
-                    </td>
-                    <td className="py-2.5 text-right tabular-nums text-muted-foreground">
-                      {parseFloat(acct.balance!).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 })}
-                    </td>
-                    <td className="py-2.5 text-right tabular-nums font-medium">
-                      {acct.balance_usd != null
-                        ? formatCurrency(acct.balance_usd)
-                        : <span className="text-muted-foreground">—</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <DataTable caption="Coinbase accounts" columns={COLUMNS} rows={funded} rowKey={(a) => a.id} inset={false} />
             {zeroCount > 0 && (
               <p className="mt-3 text-xs text-muted-foreground">
                 {zeroCount} {zeroCount === 1 ? "account" : "accounts"} with zero balance hidden

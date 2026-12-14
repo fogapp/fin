@@ -280,7 +280,7 @@ describe("Activity: health strip", () => {
       expect(apiMock.get).toHaveBeenCalledWith("/activity?severity=error&grouped=true&page=1");
     });
     // The matching filter tab reflects the active filter
-    expect(screen.getByRole("tab", { name: "Errors" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Errors" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("the workflow-failures tile filters to workflow source + error severity", async () => {
@@ -357,7 +357,7 @@ describe("Activity: reconciliation inbox", () => {
     renderApp({ initialPath: "/activity", initialToken: "tok" });
 
     await screen.findByText("Holdings drift: AAPL — Brokerage");
-    await userEvent.click(screen.getAllByTitle("Dismiss")[0]);
+    await userEvent.click(screen.getAllByRole("button", { name: "Dismiss" })[0]);
 
     await waitFor(() => {
       expect(apiMock.delete).toHaveBeenCalledWith("/issues/i1");
@@ -441,19 +441,19 @@ describe("Activity: filter chips", () => {
   it("changes the query for source-group and error filters", async () => {
     renderApp({ initialPath: "/activity", initialToken: "tok" });
 
-    await userEvent.click(await screen.findByRole("tab", { name: "Syncs" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Syncs" }));
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith(
         "/activity?source=plaid_sync%2Ccoinbase_sync%2Cmarket_prices%2Ccrypto_prices&grouped=true&page=1"
       );
     });
 
-    await userEvent.click(screen.getByRole("tab", { name: "Errors" }));
+    await userEvent.click(screen.getByRole("button", { name: "Errors" }));
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith("/activity?severity=error&grouped=true&page=1");
     });
 
-    await userEvent.click(screen.getByRole("tab", { name: "System" }));
+    await userEvent.click(screen.getByRole("button", { name: "System" }));
     await waitFor(() => {
       expect(apiMock.get).toHaveBeenCalledWith(
         "/activity?source=transfer_detection%2Crecurring_detection%2Cmerchant_rules%2Csystem_audit&grouped=true&page=1"

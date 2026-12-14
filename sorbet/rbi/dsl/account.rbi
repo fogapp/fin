@@ -361,6 +361,34 @@ class Account
   end
 
   module GeneratedAssociationMethods
+    sig { returns(T::Array[T.untyped]) }
+    def account_group_ids; end
+
+    sig { params(ids: T::Array[T.untyped]).returns(T::Array[T.untyped]) }
+    def account_group_ids=(ids); end
+
+    sig { returns(T::Array[T.untyped]) }
+    def account_group_membership_ids; end
+
+    sig { params(ids: T::Array[T.untyped]).returns(T::Array[T.untyped]) }
+    def account_group_membership_ids=(ids); end
+
+    # This method is created by ActiveRecord on the `Account` class because it declared `has_many :account_group_memberships`.
+    # 🔗 [Rails guide for `has_many` association](https://guides.rubyonrails.org/association_basics.html#the-has-many-association)
+    sig { returns(::AccountGroupMembership::PrivateCollectionProxy) }
+    def account_group_memberships; end
+
+    sig { params(value: T::Enumerable[::AccountGroupMembership]).void }
+    def account_group_memberships=(value); end
+
+    # This method is created by ActiveRecord on the `Account` class because it declared `has_many :account_groups, through: :account_group_memberships`.
+    # 🔗 [Rails guide for `has_many_through` association](https://guides.rubyonrails.org/association_basics.html#the-has-many-through-association)
+    sig { returns(::AccountGroup::PrivateCollectionProxy) }
+    def account_groups; end
+
+    sig { params(value: T::Enumerable[::AccountGroup]).void }
+    def account_groups=(value); end
+
     sig { returns(T.nilable(::Broker)) }
     def broker; end
 
