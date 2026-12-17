@@ -85,7 +85,7 @@ end
 
 group :test do
   gem "shoulda-matchers", "~> 7.0"
-  gem "webmock", "~> 3.34"
+  gem "webmock", "~> 5.1"
   gem "simplecov", "~> 1.3", require: false
 end
 
