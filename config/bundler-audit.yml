@@ -3,3 +3,8 @@
 
 ignore:
   - CVE-THAT-DOES-NOT-APPLY
+  # rdoc < 8.2.0: path traversal in `ri --server`, on Windows only. Fin runs
+  # on Linux and never starts the ri server; rdoc is here only through irb.
+  # Drop this once `bundle update rdoc` takes 8.2.0 (it adds prism/rbs
+  # dependencies and stops depending on psych, so the lock has to be re-resolved).
+  - GHSA-r7hm-9qmr-qfh4

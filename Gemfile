@@ -58,6 +58,13 @@ gem "flare", path: "vendor/gems/flare"
 # loads. Inert without GLASS_URL + GLASS_API_KEY, so dev/test are unaffected.
 gem "glass", path: "vendor/gems/glass"
 
+# The profiler Glass samples with, patched. Published Vernier (through 1.13.0)
+# aborts the whole process on Linux when a thread takes over five seconds to
+# answer its sampling signal, as every thread does when the machine stalls
+# (2026-12-24). This one drops the late sample; Glass will not profile on
+# Linux without it. Not v1.13.0.1: it crashes forked children on macOS.
+gem "vernier", git: "https://github.com/fogapp/common", tag: "vernier-v1.13.0.2", glob: "patches/vernier/*.gemspec"
+
 # The app-side view of fog (synced from fog:clients/fog-client), here for
 # household sign-in (FogClient::Signin, fog:docs/signin-proposal.md §15).
 # Inert without OIDC_ISSUER/OIDC_CLIENT_ID/OIDC_CLIENT_SECRET. Explicit
